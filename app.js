@@ -1729,7 +1729,21 @@ function parseYahooChartDailyPriceHistory(json, asset) {
   }
 
   for (var i = 0; i < timestamps.length; i++) {
+    var priceDate = dateDomains.getProviderDate(timestamps[i], sourceTimezone);
+    var high = quote.high && quote.high[i];
+    var low = quote.low && quote.low[i];
     var close = quote.close[i];
+    if (close === null && i == timestamps.length - 1 && asset.assetType == 'STOCK' && sourceTimezone == dateDomains.REPORT_TIME_ZONE) {
+      // Yahoo can omit the last daily close while delivering the same session's close in the quote.
+      var marketTime = meta && meta.regularMarketTime;
+      var marketPrice = meta && meta.regularMarketPrice;
+      if (Number.isFinite(marketTime) && Number.isFinite(marketPrice) &&
+          Number.isFinite(low) && Number.isFinite(high) && marketPrice >= low && marketPrice <= high &&
+          dateDomains.getProviderDate(marketTime, sourceTimezone) == priceDate &&
+          dateDomains.getLatestCompletedMarketDate(asset, new Date(marketTime * 1000)) == priceDate) {
+        close = marketPrice;
+      }
+    }
     if (!isNumber(close)) {
       continue;
     }
@@ -1738,11 +1752,11 @@ function parseYahooChartDailyPriceHistory(json, asset) {
     rows.push({
       symbol: asset.symbol,
       assetType: asset.assetType,
-      priceDate: dateDomains.getProviderDate(timestamps[i], sourceTimezone),
+      priceDate: priceDate,
       currency: asset.assetType == 'US_STOCK' ? 'USD' : 'JPY',
       open: isNumber(quote.open && quote.open[i]) ? Number(quote.open[i]) : null,
-      high: isNumber(quote.high && quote.high[i]) ? Number(quote.high[i]) : null,
-      low: isNumber(quote.low && quote.low[i]) ? Number(quote.low[i]) : null,
+      high: isNumber(high) ? Number(high) : null,
+      low: isNumber(low) ? Number(low) : null,
       close: Number(close),
       volume: isNumber(quote.volume && quote.volume[i]) ? Number(quote.volume[i]) : null,
       source: 'YAHOO_CHART',
