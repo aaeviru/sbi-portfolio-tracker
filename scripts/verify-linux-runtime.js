@@ -63,7 +63,7 @@ function verifyApplicationStarts(databasePath) {
   });
 }
 
-async function verifyLinuxRuntime() {
+async function verifyLinuxRuntime(verifyStartup = verifyApplicationStarts) {
   if (process.platform != 'linux') {
     throw new Error('Linux runtime verification must run on Linux.');
   }
@@ -72,7 +72,7 @@ async function verifyLinuxRuntime() {
   var databasePath = path.join(tempDir, 'runtime.sqlite');
   try {
     var sqliteValue = await verifySqlite(databasePath);
-    var applicationStarted = await verifyApplicationStarts(databasePath);
+    var applicationStarted = await verifyStartup(databasePath);
     return { sqliteValue: sqliteValue, applicationStarted: applicationStarted };
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });

@@ -1,5 +1,6 @@
 var assert = require('assert');
 var fs = require('fs');
+var path = require('path');
 var priceParsers = require('../app');
 var parseSbiCsv = priceParsers.parseSbiCsv;
 var parseSbiDistributionCsv = priceParsers.parseSbiDistributionCsv;
@@ -319,10 +320,14 @@ var stockHtml = [
 
 assert.strictEqual(parseStockPriceFromHtml(stockHtml, '520A.T'), 392);
 
-var foreignRows = parseSbiCsv(fs.readFileSync('samples/PaymentRecords.csv'), 'PaymentRecords.csv');
+function readCsvFixture(type) {
+  return fs.readFileSync(path.join(__dirname, 'fixtures', 'synthetic-' + type + '.csv'));
+}
+
+var foreignRows = parseSbiCsv(readCsvFixture('payment-records'), 'PaymentRecords.csv');
 assert.strictEqual(foreignRows.length, 4);
 var sampleNvdaRow = foreignRows.filter(function (row) {
-  return row.code == 'NVDA' && row.quantity == 1 && row.price == 209.635;
+  return row.code == 'NVDA' && row.quantity == 1 && row.price == 123.456;
 })[0];
 var usdSettlementRow = foreignRows.filter(function (row) {
   return row.code == 'MCD' && row.quantity == 3;
@@ -332,16 +337,17 @@ assert.ok(usdSettlementRow);
 assert.strictEqual(sampleNvdaRow.assetType, 'US_STOCK');
 assert.strictEqual(sampleNvdaRow.symbol, 'NVDA');
 assert.strictEqual(sampleNvdaRow.side, 'BUY');
-assert.strictEqual(sampleNvdaRow.settlementAmount, 33517);
+assert.strictEqual(sampleNvdaRow.settlementAmount, 19876);
 assert.strictEqual(sampleNvdaRow.currency, 'USD');
 assert.strictEqual(sampleNvdaRow.settlementCurrency, 'JPY');
-assert.strictEqual(usdSettlementRow.settlementAmount, 854.34);
+assert.strictEqual(usdSettlementRow.settlementAmount, 602.35);
 assert.strictEqual(usdSettlementRow.currency, 'USD');
 assert.strictEqual(usdSettlementRow.settlementCurrency, 'USD');
 
-var distributionRows = parseSbiCsv(fs.readFileSync('samples/DISTRIBUTION_20260702011718.csv'), 'DISTRIBUTION_20260702011718.csv');
+var distributionFixture = readCsvFixture('distributions');
+var distributionRows = parseSbiCsv(distributionFixture, 'DISTRIBUTION.csv');
 assert.strictEqual(distributionRows.length, 4);
-var directDistributionRows = parseSbiDistributionCsv(fs.readFileSync('samples/DISTRIBUTION_20260702011718.csv'), 'DISTRIBUTION_20260702011718.csv');
+var directDistributionRows = parseSbiDistributionCsv(distributionFixture, 'DISTRIBUTION.csv');
 assert.strictEqual(directDistributionRows.length, 4);
 var nintendoDistribution = distributionRows.filter(function (row) {
   return row.symbol == '7974.T';
@@ -359,38 +365,38 @@ assert.strictEqual(nintendoDistribution.assetName, '任天堂');
 assert.strictEqual(nintendoDistribution.side, 'DIVIDEND');
 assert.strictEqual(nintendoDistribution.tradeDate, '2026-6-29');
 assert.strictEqual(nintendoDistribution.quantity, 100);
-assert.strictEqual(nintendoDistribution.settlementAmount, 14105);
+assert.strictEqual(nintendoDistribution.settlementAmount, 12034);
 assert.ok(nvdaDistribution);
 assert.strictEqual(nvdaDistribution.assetType, 'US_STOCK');
 assert.strictEqual(nvdaDistribution.code, 'NVDA');
 assert.strictEqual(nvdaDistribution.side, 'DIVIDEND');
-assert.strictEqual(nvdaDistribution.settlementAmount, 37);
+assert.strictEqual(nvdaDistribution.settlementAmount, 4.25);
 assert.ok(mmfDistribution);
 assert.strictEqual(mmfDistribution.assetType, 'FUND');
 assert.strictEqual(mmfDistribution.side, 'DISTRIBUTION');
 assert.strictEqual(mmfDistribution.symbol, 'FUND:ＳＢＩ岡三・ＵＳドル・マネー・マーケット・ファンド');
-assert.strictEqual(mmfDistribution.settlementAmount, 38.58);
+assert.strictEqual(mmfDistribution.settlementAmount, 12.34);
 
-var fxRows = parseFxCsv(fs.readFileSync('samples/kessai20260610.csv'), 'kessai20260610.csv');
-assert.ok(fxRows.length > 0);
-var usdFxRow = fxRows.filter(function (row) {
-  return row.pair == '米ドル-円' && row.action == '新規買' && row.quantity == 1000 && row.rate == 156.861;
-})[0];
-assert.ok(usdFxRow);
+var fxRows = parseFxCsv(readCsvFixture('fx-settlements'), 'kessai.csv');
+assert.strictEqual(fxRows.length, 1);
+assert.strictEqual(fxRows[0].pair, '米ドル-円');
+assert.strictEqual(fxRows[0].action, '新規買');
+assert.strictEqual(fxRows[0].quantity, 1000);
+assert.strictEqual(fxRows[0].rate, 150.125);
 
-var goldHolding = parseGoldCsv(fs.readFileSync('samples/OrderRefer20260610231019.csv'), 'OrderRefer20260610231019.csv');
+var goldHolding = parseGoldCsv(readCsvFixture('gold-orders'), 'OrderRefer.csv');
 assert.strictEqual(goldHolding.source, 'SBI_GOLD');
-assert.strictEqual(goldHolding.rowCount, 13);
-assert.strictEqual(goldHolding.grams, 30.8104);
-assert.strictEqual(goldHolding.buyAmount, 599949);
-assert.strictEqual(goldHolding.transactions.length, 13);
+assert.strictEqual(goldHolding.rowCount, 2);
+assert.strictEqual(goldHolding.grams, 3.7345);
+assert.strictEqual(goldHolding.buyAmount, 88000);
+assert.strictEqual(goldHolding.transactions.length, 2);
 assert.strictEqual(goldHolding.transactions[0].assetType, 'GOLD');
 assert.strictEqual(goldHolding.transactions[0].symbol, 'GOLD_JPY');
 assert.strictEqual(goldHolding.transactions[0].tradeDate, '2026-01-30');
-assert.strictEqual(goldHolding.transactions[0].quantity, 2.8016);
-assert.strictEqual(goldHolding.transactions[0].price, 26057);
-assert.strictEqual(goldHolding.transactions[0].fee, 1204);
-assert.strictEqual(goldHolding.transactions[0].settlementAmount, 74204);
+assert.strictEqual(goldHolding.transactions[0].quantity, 2.5);
+assert.strictEqual(goldHolding.transactions[0].price, 25000);
+assert.strictEqual(goldHolding.transactions[0].fee, 500);
+assert.strictEqual(goldHolding.transactions[0].settlementAmount, 63000);
 assert.strictEqual(getGoldHoldingStartDate(goldHolding), '2025-04-14');
 assert.strictEqual(calculateGoldPricePerGramJpy(4224.8, 157.5), 21393.3);
 assert.strictEqual(calculateGoldPricePerGramJpy(4224.8, null), null);

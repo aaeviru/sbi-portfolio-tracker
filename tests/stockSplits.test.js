@@ -13,6 +13,7 @@ var actions = require('../lib/stockSplitActions');
 var store = require('../lib/stockSplitStore');
 var summary = require('../lib/portfolioSummary');
 var app = require('../app').app;
+var requestApp = require('./helpers/request-app');
 var html = fs.readFileSync(path.join(__dirname, 'fixtures', 'yahoo8316Split.html'), 'utf8');
 
 function openDb() {
@@ -113,30 +114,21 @@ async function main() {
     assert.strictEqual(preview.after.remainingCost, 660000);
     assert.strictEqual(preview.after.fifoRealizedPl, 165790);
 
-    var server = await new Promise(function (resolve) {
-      var listening = app.listen(0, '127.0.0.1', function () { resolve(listening); });
-    });
-    try {
-      var baseUrl = 'http://127.0.0.1:' + server.address().port;
-      var login = await fetch(baseUrl + '/login', { method: 'POST', redirect: 'manual',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'password=admin' });
-      assert.strictEqual(login.status, 302);
-      var cookie = login.headers.get('set-cookie').split(';')[0];
-      var pricesPage = await fetch(baseUrl + '/prices', { headers: { Cookie: cookie } });
-      assert.strictEqual(pricesPage.status, 200);
-      var pricesHtml = await pricesPage.text();
-      assert.ok(pricesHtml.includes('Confirm and apply'));
-      assert.ok(pricesHtml.includes('Yahoo Japan history'));
-      assert.ok(pricesHtml.includes('data-number="200"'));
-      var confirm = await fetch(baseUrl + '/prices/splits/' + encodeURIComponent(pending.id) + '/confirm',
-        { method: 'POST', redirect: 'manual', headers: { Cookie: cookie } });
-      assert.strictEqual(confirm.status, 302);
-      var summaryPage = await fetch(baseUrl + '/summary', { headers: { Cookie: cookie } });
-      assert.strictEqual(summaryPage.status, 200);
-      assert.ok((await summaryPage.text()).includes('data-number="671400"'));
-    } finally {
-      await new Promise(function (resolve) { server.close(resolve); });
-    }
+    var login = await requestApp(app, '/login', { method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'password=admin' });
+    assert.strictEqual(login.status, 302);
+    var cookie = login.headers['set-cookie'][0].split(';')[0];
+    var pricesPage = await requestApp(app, '/prices', { headers: { Cookie: cookie } });
+    assert.strictEqual(pricesPage.status, 200);
+    assert.ok(pricesPage.body.includes('Confirm and apply'));
+    assert.ok(pricesPage.body.includes('Yahoo Japan history'));
+    assert.ok(pricesPage.body.includes('data-number="200"'));
+    var confirm = await requestApp(app, '/prices/splits/' + encodeURIComponent(pending.id) + '/confirm',
+      { method: 'POST', headers: { Cookie: cookie } });
+    assert.strictEqual(confirm.status, 302);
+    var summaryPage = await requestApp(app, '/summary', { headers: { Cookie: cookie } });
+    assert.strictEqual(summaryPage.status, 200);
+    assert.ok(summaryPage.body.includes('data-number="671400"'));
     var afterAssets = await attach(db, asset);
     var after = summary.buildPortfolioSummaryReport(trades, afterAssets, {
       '8316.T': await findAll(db.collection('priceHistory'), { symbol: '8316.T' })
