@@ -1625,11 +1625,11 @@ function fetchYahooChartPrice(symbol, callback) {
       var marketTime = meta && meta.regularMarketTime;
       var sourceTimezone = dateDomains.getAssetTimeZone(getYahooAssetForSymbol(symbol), meta);
 
-      if (!isFinite(price)) {
+      if (!Number.isFinite(price) || price <= 0) {
         callback(new Error('Price not found'));
         return;
       }
-      if (!isFinite(marketTime)) {
+      if (!Number.isFinite(marketTime) || marketTime <= 0) {
         callback(new Error('Price timestamp not found'));
         return;
       }
@@ -3144,7 +3144,7 @@ function fetchStockPriceFromYahooJapan(symbol, callback) {
     }
 
     var price = parseStockPriceFromHtml(html, symbol);
-    if (!isFinite(price)) {
+    if (!Number.isFinite(price) || price <= 0) {
       callback(new Error('Stock price not found'));
       return;
     }
