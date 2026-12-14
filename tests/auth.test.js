@@ -1,80 +1,31 @@
 var assert = require('assert');
-var childProcess = require('child_process');
-var path = require('path');
+var runApplication = require('./helpers/application-process').runApplication;
 
 var app = require('../app');
-var applicationCwd = path.join(__dirname, '..');
-var applicationArgs = ['app.js'];
-
-function applicationEnvironment(env) {
-  var childEnv = Object.assign({}, process.env);
-  delete childEnv.SBI_LOCAL_ONLY;
-  delete childEnv.SBI_AUTH_PASSWORD;
-  delete childEnv.SBI_JWT_SECRET;
-  Object.assign(childEnv, env || {});
-  childEnv.PORT = '0';
-  return childEnv;
-}
 
 function productionStartup(env) {
-  var childEnv = applicationEnvironment(env);
-  childEnv.NODE_ENV = childEnv.NODE_ENV || 'production';
-
-  return childProcess.spawnSync(process.execPath, applicationArgs, {
-    cwd: applicationCwd,
-    env: childEnv,
-    encoding: 'utf8',
-    timeout: 10000
+  var result = runApplication(['app.js'], {
+    env: Object.assign({ NODE_ENV: 'production' }, env)
   });
+  assert.ifError(result.error);
+  assert.strictEqual(result.signal, null);
+  return result;
 }
 
-function acceptedStartup(env) {
-  return new Promise(function (resolve, reject) {
-    var output = '';
-    var settled = false;
-    var childEnv = applicationEnvironment(env);
-    var child = childProcess.spawn(process.execPath, applicationArgs, {
-      cwd: applicationCwd,
-      env: childEnv,
-      stdio: ['ignore', 'pipe', 'pipe']
-    });
-
-    function finish(err) {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      if (child.exitCode == null) child.kill('SIGTERM');
-      if (err) reject(err);
-      else resolve(output);
-    }
-
-    child.stdout.on('data', function (chunk) {
-      output += chunk;
-      if (output.indexOf('Server is running') >= 0) finish();
-    });
-    child.stderr.on('data', function (chunk) { output += chunk; });
-    child.on('error', finish);
-    child.on('exit', function (code) {
-      if (!settled) finish(new Error('Application exited before startup (' + code + '): ' + output));
-    });
-
-    var timer = setTimeout(function () {
-      finish(new Error('Application startup timed out: ' + output));
-    }, 10000);
-  });
+function acceptedStartup(env, host) {
+  var result = runApplication(['app.js'], { env: env, expectedHost: host });
+  assert.ifError(result.error);
+  assert.strictEqual(result.status, 0, result.stderr);
+  assert.ok(result.stdout.includes('Server is running on ' + host));
 }
 
 var missingCredentials = productionStartup();
 assert.notStrictEqual(missingCredentials.status, 0);
 assert.match(missingCredentials.stderr, /SBI_AUTH_PASSWORD is required/);
 
-var credentialFreeImport = childProcess.spawnSync(process.execPath, ['-e', "require('./app'); process.stdout.write('imported')"], {
-  cwd: applicationCwd,
-  env: applicationEnvironment(),
-  encoding: 'utf8',
-  timeout: 10000
-});
-assert.strictEqual(credentialFreeImport.status, 0);
+var credentialFreeImport = runApplication(['-e', "require('./app'); process.stdout.write('imported')"]);
+assert.ifError(credentialFreeImport.error);
+assert.strictEqual(credentialFreeImport.status, 0, credentialFreeImport.stderr);
 assert.strictEqual(credentialFreeImport.stdout, 'imported');
 
 var implicitDevelopment = productionStartup({ NODE_ENV: 'development' });
@@ -130,26 +81,16 @@ assert.strictEqual(app.normalizeNextPath('/summary'), '/summary');
 assert.strictEqual(app.normalizeNextPath('https://example.com'), '/summary');
 assert.strictEqual(app.normalizeNextPath('//example.com'), '/summary');
 
-Promise.all([
-  acceptedStartup({
-    NODE_ENV: 'development',
-    SBI_LOCAL_ONLY: 'true',
-    SBI_AUTH_PASSWORD: '',
-    SBI_JWT_SECRET: ''
-  }).then(function (output) {
-    assert.match(output, /Server is running on 127\.0\.0\.1/);
-  }),
-  acceptedStartup({
-    NODE_ENV: 'production',
-    SBI_LOCAL_ONLY: 'false',
-    SBI_AUTH_PASSWORD: 'production-password',
-    SBI_JWT_SECRET: 'production-jwt-secret-that-is-long-enough'
-  }).then(function (output) {
-    assert.match(output, /Server is running on 0\.0\.0\.0/);
-  })
-]).then(function () {
-  console.log('auth tests passed');
-}).catch(function (err) {
-  console.error(err.stack || err);
-  process.exitCode = 1;
-});
+acceptedStartup({
+  NODE_ENV: 'development',
+  SBI_LOCAL_ONLY: 'true'
+}, '127.0.0.1');
+
+acceptedStartup({
+  NODE_ENV: 'production',
+  SBI_LOCAL_ONLY: 'false',
+  SBI_AUTH_PASSWORD: 'production-password',
+  SBI_JWT_SECRET: 'production-jwt-secret-that-is-long-enough'
+}, '0.0.0.0');
+
+console.log('auth tests passed');
