@@ -1,5 +1,7 @@
 var assert = require('assert');
+var EventEmitter = require('events').EventEmitter;
 var fs = require('fs');
+var https = require('https');
 var os = require('os');
 var path = require('path');
 
@@ -115,6 +117,47 @@ function testJapaneseDailyClose() {
   });
 }
 
+async function testMissingStockQuote(db) {
+  var stock = { symbol: '7203.T', assetType: 'STOCK', latestPrice: 3450, latestPriceDate: '2026-12-14' };
+  await updateOne(db.collection('assets'), { symbol: stock.symbol }, { $set: stock }, { upsert: true });
+  var originalGet = https.get;
+  https.get = function (url, options, callback) {
+    var request = new EventEmitter();
+    process.nextTick(function () {
+      var response = new EventEmitter();
+      response.statusCode = 200;
+      response.headers = {};
+      callback(response);
+      var body = new URL(url).hostname == 'query1.finance.yahoo.com'
+        ? JSON.stringify({ chart: { result: [{ meta: { regularMarketPrice: null, regularMarketTime: null } }] } })
+        : '<html><body>Price unavailable</body></html>';
+      response.emit('data', body);
+      response.emit('end');
+    });
+    return request;
+  };
+  try {
+    var result = await new Promise(function (resolve, reject) {
+      app.refreshAssetPrice(db, stock, function (err, result) {
+        if (err) reject(err);
+        else resolve(result);
+      });
+    });
+    var saved = await new Promise(function (resolve, reject) {
+      db.collection('assets').findOne({ symbol: stock.symbol }, function (err, asset) {
+        if (err) reject(err);
+        else resolve(asset);
+      });
+    });
+    assert.strictEqual(result.ok, false);
+    assert.strictEqual(saved.latestPrice, 3450);
+    assert.strictEqual(saved.latestPriceDate, '2026-12-14');
+    assert.strictEqual(saved.priceFetchStatus, 'ERROR');
+  } finally {
+    https.get = originalGet;
+  }
+}
+
 async function main() {
   testJapaneseDailyClose();
 
@@ -130,6 +173,7 @@ async function main() {
   assert.strictEqual(rows[0].close, 164.25);
 
   var opened = await openDb();
+  await testMissingStockQuote(opened.db);
   var emptyFetchCount = 0;
   var fundAsset = {
     symbol: 'FUND:empty-retry',
