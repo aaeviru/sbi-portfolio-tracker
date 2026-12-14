@@ -8,6 +8,7 @@ process.env.SBI_PORTFOLIO_DB_PATH = path.join(testDir, 'test.sqlite');
 process.env.SBI_LOCAL_ONLY = 'true';
 var withDb = require('../lib/db').withDb;
 var app = require('../app').app;
+var requestApp = require('./helpers/request-app');
 
 function openDb() {
   return new Promise(function (resolve, reject) {
@@ -21,7 +22,6 @@ function save(collection, key, doc) {
 }
 async function main() {
   var opened = await openDb();
-  var server;
   try {
     await save(opened.db.collection('transactions'), { source: 'SBI', sourceHash: '8316-buy' }, {
       source: 'SBI', sourceHash: '8316-buy', symbol: '8316.T', code: '8316',
@@ -45,16 +45,13 @@ async function main() {
       var doc = Object.assign({ symbol: '8316.T', source: 'YAHOO_CHART' }, row);
       await save(opened.db.collection('priceHistory'), { symbol: doc.symbol, priceDate: doc.priceDate, source: doc.source }, doc);
     }
-    server = await new Promise(function (resolve) {
-      var listening = app.listen(0, '127.0.0.1', function () { resolve(listening); });
-    });
-    var base = 'http://127.0.0.1:' + server.address().port;
-    var login = await fetch(base + '/login', { method: 'POST', redirect: 'manual',
+    var login = await requestApp(app, '/login', { method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'password=admin' });
-    var cookie = login.headers.get('set-cookie').split(';')[0];
-    var page = await fetch(base + '/trade-chart', { headers: { Cookie: cookie } });
+    assert.strictEqual(login.status, 302);
+    var cookie = login.headers['set-cookie'][0].split(';')[0];
+    var page = await requestApp(app, '/trade-chart', { headers: { Cookie: cookie } });
     assert.strictEqual(page.status, 200);
-    var html = await page.text();
+    var html = page.body;
     var match = html.match(/var chartAssets = (\[[^\n]*\]);/);
     assert.ok(match, 'trade chart must include chart data');
     var stock = JSON.parse(match[1]).find(function (asset) { return asset.symbol == '8316.T'; });
@@ -72,18 +69,18 @@ async function main() {
     assert.strictEqual(stock.splitAdjusted, true);
     assert.strictEqual(stock.priceHistory.find(function (row) { return row.date == '2024-09-26'; }).close, 4587,
       'pending 2024 event must not change the chart');
-    var confirmOlder = await fetch(base + '/prices/splits/YAHOO%3A8316.T%3A2024-09-27/confirm',
-      { method: 'POST', redirect: 'manual', headers: { Cookie: cookie } });
+    var confirmOlder = await requestApp(app, '/prices/splits/YAHOO%3A8316.T%3A2024-09-27/confirm',
+      { method: 'POST', headers: { Cookie: cookie } });
     assert.strictEqual(confirmOlder.status, 302);
-    var updatedPage = await fetch(base + '/trade-chart', { headers: { Cookie: cookie } });
+    var updatedPage = await requestApp(app, '/trade-chart', { headers: { Cookie: cookie } });
     assert.strictEqual(updatedPage.status, 200);
-    var updatedMatch = (await updatedPage.text()).match(/var chartAssets = (\[[^\n]*\]);/);
+    assert.strictEqual(updatedPage.status, 200);
+    var updatedMatch = updatedPage.body.match(/var chartAssets = (\[[^\n]*\]);/);
     var updatedStock = JSON.parse(updatedMatch[1]).find(function (asset) { return asset.symbol == '8316.T'; });
     assert.strictEqual(updatedStock.priceHistory.find(function (row) { return row.date == '2024-09-26'; }).close, 1529);
     assert.strictEqual(updatedStock.priceHistory.find(function (row) { return row.date == '2024-09-27'; }).close, 1477.25);
     assert.strictEqual(updatedStock.points[0].price, 3300, '2026 marker remains on the current share basis');
   } finally {
-    if (server) await new Promise(function (resolve) { server.close(resolve); });
     opened.close();
     fs.rmSync(testDir, { recursive: true, force: true });
   }
