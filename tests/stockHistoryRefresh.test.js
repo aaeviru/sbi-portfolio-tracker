@@ -69,7 +69,55 @@ function makeYahooBoundaryAdapter() {
   };
 }
 
+function testJapaneseDailyClose() {
+  var japanDailyChart = {
+    chart: {
+      result: [{
+        meta: {
+          exchangeTimezoneName: 'Asia/Tokyo',
+          regularMarketTime: Date.parse('2026-12-14T06:30:00Z') / 1000,
+          regularMarketPrice: 3450
+        },
+        timestamp: ['2026-12-10', '2026-12-11', '2026-12-14'].map(function (date) {
+          return Date.parse(date + 'T00:00:00Z') / 1000;
+        }),
+        indicators: {
+          quote: [{
+            open: [3400, 3430, 3420],
+            high: [3440, 3449, 3469],
+            low: [3380, 3405, 3399],
+            close: [null, 3435, null],
+            volume: [10000000, 11000000, 15701900]
+          }]
+        }
+      }]
+    }
+  };
+  var japaneseStock = { symbol: '7203.T', assetType: 'STOCK' };
+  var japanDailyPrices = app.parseYahooChartDailyPriceHistory(japanDailyChart, japaneseStock);
+  assert.deepStrictEqual(japanDailyPrices.map(function (row) { return [row.priceDate, row.close]; }), [
+    ['2026-12-11', 3435],
+    ['2026-12-14', 3450]
+  ]);
+  assert.strictEqual(japanDailyPrices[1].volume, 15701900);
+
+  var japanMeta = japanDailyChart.chart.result[0].meta;
+  [
+    { time: '2026-12-14T06:29:59Z', price: 3450 },
+    { time: '2026-12-11T06:30:00Z', price: 3450 },
+    { time: '2026-12-14T06:30:00Z', price: 3470 },
+    { time: '2026-12-14T06:30:00Z', price: null }
+  ].forEach(function (quote) {
+    japanMeta.regularMarketTime = Date.parse(quote.time) / 1000;
+    japanMeta.regularMarketPrice = quote.price;
+    var rows = app.parseYahooChartDailyPriceHistory(japanDailyChart, japaneseStock);
+    assert.deepStrictEqual(rows.map(function (row) { return row.priceDate; }), ['2026-12-11']);
+  });
+}
+
 async function main() {
+  testJapaneseDailyClose();
+
   var rows = await fetchHistory(
     { symbol: 'AMD', assetType: 'US_STOCK' },
     '2026-08-28',
