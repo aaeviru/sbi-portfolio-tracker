@@ -4201,11 +4201,12 @@ function buildPriceUpdateRows(summaryRows, assetsBySymbol, historyRows, coverage
     } else if (publicationPendingCount) {
       summary.pendingCount += publicationPendingCount;
       if (summary.status == 'UP_TO_DATE') {
-        summary.status = 'NEEDS_UPDATE';
+        summary.status = 'PENDING_PUBLICATION';
       }
     }
+    var fundQuoteFailed = asset.assetType == 'FUND' && asset.priceFetchStatus == 'ERROR';
     if (asset.assetSubType != 'MMF' &&
-      (asset.priceHistoryFetchStatus == 'ERROR' || asset.priceHistoryFetchStatus == 'RATE_LIMITED')) {
+      (fundQuoteFailed || asset.priceHistoryFetchStatus == 'ERROR' || asset.priceHistoryFetchStatus == 'RATE_LIMITED')) {
       summary.status = 'FAILED';
     }
 
