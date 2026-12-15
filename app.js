@@ -1,5 +1,6 @@
 var express = require('express');
-var formidable = require('formidable');
+var csrf = require('./lib/csrf');
+var loginLimit = require('./lib/loginLimit');
 var fs = require('fs');
 var path = require('path')
 var crypto = require('crypto');
@@ -19,7 +20,7 @@ var dateDomains = require('./lib/dateDomains');
 var marketCalendars = require('./lib/marketCalendars');
 var historyCoverage = require('./lib/historyCoverage');
 var stockSplitScan = require('./lib/stockSplitScan');
-var stockSplitStore = require('./lib/stockSplitStore');
+var { loadSummaryAssets, syncAssetsFromSummary } = require('./lib/summaryAssets');
 var stockSplits = require('./lib/stockSplits');
 var stockSplitActions = require('./lib/stockSplitActions');
 var generateDailyReport = require('./lib/openaiReport').generateDailyReport;
@@ -31,6 +32,7 @@ var app = express();
 
 var PORT = Number(process.env.PORT || 80);
 var AUTH_COOKIE_NAME = 'sbi_auth';
+var LOGIN_COOKIE_NAME = 'sbi_login';
 var authConfig = null;
 var JWT_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
 var importSplitScanJob = { status: 'IDLE', queued: [], currentSymbol: '', results: [] };
@@ -126,7 +128,7 @@ function verifyJwt(token, secret) {
 }
 
 function parseCookies(cookieHeader) {
-  var cookies = {};
+  var cookies = Object.create(null);
   String(cookieHeader || '').split(';').forEach(function (part) {
     var index = part.indexOf('=');
     if (index < 0) {
@@ -135,7 +137,7 @@ function parseCookies(cookieHeader) {
     var name = part.slice(0, index).trim();
     var value = part.slice(index + 1).trim();
     if (name) {
-      cookies[name] = decodeURIComponent(value);
+      cookies[name] = value;
     }
   });
   return cookies;
@@ -145,19 +147,20 @@ function makeAuthToken() {
   var now = Math.floor(Date.now() / 1000);
   return signJwt({
     sub: 'sbi-local-user',
+    jti: crypto.randomBytes(16).toString('hex'),
     iat: now,
     exp: now + JWT_MAX_AGE_SECONDS
   }, getAuthConfig().jwtSecret);
 }
 
-function setAuthCookie(req, res, token, maxAge) {
-  var cookie = AUTH_COOKIE_NAME + '=' + encodeURIComponent(token) +
+function setCookie(req, res, name, token, maxAge) {
+  var cookie = name + '=' + encodeURIComponent(token) +
     '; Max-Age=' + maxAge +
     '; Path=/' +
     '; HttpOnly' +
     '; SameSite=Lax' +
     (req.secure ? '; Secure' : '');
-  res.setHeader('Set-Cookie', cookie);
+  res.append('Set-Cookie', cookie);
 }
 
 function normalizeNextPath(value) {
@@ -168,59 +171,72 @@ function normalizeNextPath(value) {
   return value;
 }
 
-function isAuthenticated(req) {
+app.use(function (req, res, next) {
+  res.set('Cache-Control', 'no-store');
   var cookies = parseCookies(req.headers.cookie);
-  return !!verifyJwt(cookies[AUTH_COOKIE_NAME], getAuthConfig().jwtSecret);
-}
-
-function authMiddleware(req, res, next) {
-  if (req.path == '/login' || req.path == '/logout') {
-    next();
-    return;
+  var secret = getAuthConfig().jwtSecret;
+  var session = cookies[AUTH_COOKIE_NAME];
+  if (verifyJwt(session, secret)) {
+    req.authenticated = true;
+    res.locals.csrfToken = csrf.token(session, secret);
+  } else if (/^[a-f0-9]{64}$/.test(cookies[LOGIN_COOKIE_NAME])) {
+    res.locals.csrfToken = csrf.token(cookies[LOGIN_COOKIE_NAME], secret);
   }
-
-  if (isAuthenticated(req)) {
-    next();
-    return;
-  }
-
-  res.redirect('/login?next=' + encodeURIComponent(req.originalUrl || '/summary'));
-}
+  next();
+});
 
 app.get('/login', function (req, res) {
   var nextPath = normalizeNextPath(req.query.next);
-  if (isAuthenticated(req)) {
-    res.redirect(nextPath);
-    return;
+  if (req.authenticated) {
+    return res.redirect(nextPath);
   }
-
+  if (!res.locals.csrfToken) {
+    var nonce = crypto.randomBytes(32).toString('hex');
+    setCookie(req, res, LOGIN_COOKIE_NAME, nonce, 30 * 60);
+    res.locals.csrfToken = csrf.token(nonce, getAuthConfig().jwtSecret);
+  }
   res.render('login.ejs', {
     error: req.query.error || '',
     next: nextPath
   });
 });
 
-app.post('/login', function (req, res) {
-  var password = cleanCsvValue(req.body.password);
+app.post('/login', csrf.protect, function (req, res) {
   var nextPath = normalizeNextPath(req.body.next);
-  var expected = Buffer.from(getAuthConfig().password);
-  var actual = Buffer.from(password);
-  var ok = expected.length == actual.length && crypto.timingSafeEqual(expected, actual);
-  if (!ok) {
-    res.redirect('/login?error=' + encodeURIComponent('Invalid password') + '&next=' + encodeURIComponent(nextPath));
-    return;
+  var result = loginLimit.check(req.ip, function () {
+    if (typeof req.body.password !== 'string') return false;
+    var expected = Buffer.from(getAuthConfig().password);
+    var actual = Buffer.from(cleanCsvValue(req.body.password));
+    return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+  });
+  if (result.retryAfter) {
+    res.set('Retry-After', String(result.retryAfter));
+    return res.status(429).render('login.ejs', {
+      error: 'Too many failed attempts. Try again in ' + result.retryAfter + ' seconds.',
+      next: nextPath
+    });
+  }
+  if (!result.ok) {
+    return res.redirect('/login?error=' + encodeURIComponent('Invalid password') + '&next=' + encodeURIComponent(nextPath));
   }
 
-  setAuthCookie(req, res, makeAuthToken(), JWT_MAX_AGE_SECONDS);
+  setCookie(req, res, AUTH_COOKIE_NAME, makeAuthToken(), JWT_MAX_AGE_SECONDS);
+  setCookie(req, res, LOGIN_COOKIE_NAME, '', 0);
   res.redirect(nextPath);
 });
 
-app.post('/logout', function (req, res) {
-  setAuthCookie(req, res, '', 0);
-  res.redirect('/login');
+app.use(function (req, res, next) {
+  if (req.authenticated) return next();
+  res.redirect('/login?next=' + encodeURIComponent(req.originalUrl || '/summary'));
 });
 
-app.use(authMiddleware);
+app.post(['/import/sbi', '/import/fx', '/import/gold'], csrf.parseCsvUpload);
+app.use(csrf.protect);
+
+app.post('/logout', function (req, res) {
+  setCookie(req, res, AUTH_COOKIE_NAME, '', 0);
+  res.redirect('/login');
+});
 
 function parseCsvLine(line) {
   var values = [];
@@ -1412,69 +1428,6 @@ function findRemainingLotStartDatesBySymbol(transactions) {
   });
 
   return startDatesBySymbol;
-}
-
-function summaryRowsToAssetUpdates(rows) {
-  return rows.map(function (row) {
-    return {
-      updateOne: {
-        filter: { symbol: row.symbol },
-        update: {
-          $set: {
-            symbol: row.symbol,
-            assetType: row.assetType,
-            assetSubType: row.assetSubType || '',
-            code: row.code,
-            name: row.name
-          },
-          $setOnInsert: {
-            priceSource: row.assetSubType == 'MMF' ? 'IMPORTED' : row.assetType == 'STOCK' || row.assetType == 'US_STOCK' || row.assetType == 'GOLD' ? 'YAHOO_CHART' : 'MAPPED_URL',
-            priceSourceUrl: '',
-            latestPrice: null,
-            latestPriceDate: '',
-            latestPriceFetchedAt: '',
-            priceFetchStatus: '',
-            priceFetchError: '',
-            priceHistoryFetchedAt: '',
-            priceHistoryFetchStatus: '',
-            priceHistoryFetchError: '',
-            priceHistoryLatestDate: ''
-          }
-        },
-        upsert: true
-      }
-    };
-  });
-}
-
-function syncAssetsFromSummary(db, rows, callback) {
-  var updates = summaryRowsToAssetUpdates(rows);
-  if (updates.length === 0) {
-    callback(null);
-    return;
-  }
-
-  db.collection('assets').bulkWrite(updates, { ordered: false }, callback);
-}
-
-function findAssetsBySymbols(db, symbols, callback) {
-  if (symbols.length === 0) {
-    callback(null, {});
-    return;
-  }
-
-  db.collection('assets').find({ symbol: { $in: symbols } }).toArray(function (err, docs) {
-    if (err) {
-      callback(err);
-      return;
-    }
-
-    var assetsBySymbol = {};
-    docs.forEach(function (doc) {
-      assetsBySymbol[doc.symbol] = doc;
-    });
-    stockSplitStore.attachConfirmedStockSplits(db, assetsBySymbol, callback);
-  });
 }
 
 function upsertFxRate(db, rate, callback) {
@@ -3712,7 +3665,7 @@ function startPriceRefreshJob(targetSymbol) {
               return;
             }
 
-            findAssetsBySymbols(db, summaryRows.map(function (row) { return row.symbol; }), function (assetErr, assetsBySymbol) {
+            loadSummaryAssets(db, summaryRows, function (assetErr, assetsBySymbol) {
               if (assetErr) {
                 fail(assetErr);
                 return;
@@ -3799,187 +3752,127 @@ app.get('/import', function (req, res) {
   res.render('import.ejs', { result: null, error: null });
 });
 
-app.post('/import/sbi', function (req, res) {
-  var form = new formidable.IncomingForm();
-  form.parse(req, function (err, fields, files) {
+function readCsvUpload(req, res, callback) {
+  var file = req.csvFile;
+  if (!file) {
+    return res.status(400).render('import.ejs', { result: null, error: 'CSV file is required.' });
+  }
+
+  var uploadPath = file.filepath || file.path;
+  fs.readFile(uploadPath, function (err, buffer) {
+    fs.unlink(uploadPath, function (unlinkErr) {
+      if (unlinkErr) console.error('Could not remove temporary CSV:', unlinkErr.code);
+    });
     if (err) {
-      res.status(400).render('import.ejs', { result: null, error: err.message });
+      return res.status(400).render('import.ejs', { result: null, error: err.message });
+    }
+    callback(buffer, file.originalFilename || file.name);
+  });
+}
+
+app.post('/import/sbi', function (req, res) {
+  readCsvUpload(req, res, function (buffer, sourceFile) {
+    var docs;
+    try {
+      docs = parseSbiCsv(buffer, sourceFile || 'sbi.csv');
+    } catch (parseErr) {
+      res.status(400).render('import.ejs', { result: null, error: parseErr.message });
       return;
     }
 
-    var file = files.csv;
-    if (Array.isArray(file)) {
-      file = file[0];
-    }
-
-    if (!file) {
-      res.status(400).render('import.ejs', { result: null, error: 'CSV file is required.' });
-      return;
-    }
-
-    var uploadPath = file.filepath || file.path;
-    var sourceFile = file.originalFilename || file.name || 'sbi.csv';
-
-    fs.readFile(uploadPath, function (readErr, buffer) {
-      if (readErr) {
-        res.status(400).render('import.ejs', { result: null, error: readErr.message });
+    withDb(function (dbErr, db, close) {
+      if (dbErr) {
+        res.status(500).render('import.ejs', { result: null, error: dbErr.message });
         return;
       }
 
-      var docs;
-      try {
-        docs = parseSbiCsv(buffer, sourceFile);
-      } catch (parseErr) {
-        res.status(400).render('import.ejs', { result: null, error: parseErr.message });
-        return;
-      }
-
-      withDb(function (dbErr, db, close) {
-        if (dbErr) {
-          res.status(500).render('import.ejs', { result: null, error: dbErr.message });
+      importTransactions(db, docs, function (importErr, result) {
+        close();
+        if (importErr) {
+          res.status(500).render('import.ejs', { result: null, error: importErr.message });
           return;
         }
 
-        importTransactions(db, docs, function (importErr, result) {
-          close();
-          if (importErr) {
-            res.status(500).render('import.ejs', { result: null, error: importErr.message });
-            return;
-          }
-
-          startImportSplitScanJob(Object.keys(findFirstStockTradeDates(docs)));
-          result.label = 'SBI CSV';
-          result.link = '/transactions';
-          result.linkText = 'View imported transactions';
-          res.render('import.ejs', { result: result, error: null });
-        });
+        startImportSplitScanJob(Object.keys(findFirstStockTradeDates(docs)));
+        result.label = 'SBI CSV';
+        result.link = '/transactions';
+        result.linkText = 'View imported transactions';
+        res.render('import.ejs', { result: result, error: null });
       });
     });
   });
 });
 
 app.post('/import/fx', function (req, res) {
-  var form = new formidable.IncomingForm();
-  form.parse(req, function (err, fields, files) {
-    if (err) {
-      res.status(400).render('import.ejs', { result: null, error: err.message });
+  readCsvUpload(req, res, function (buffer, sourceFile) {
+    var docs;
+    try {
+      docs = parseFxCsv(buffer, sourceFile || 'fx.csv');
+    } catch (parseErr) {
+      res.status(400).render('import.ejs', { result: null, error: parseErr.message });
       return;
     }
 
-    var file = files.csv;
-    if (Array.isArray(file)) {
-      file = file[0];
-    }
-
-    if (!file) {
-      res.status(400).render('import.ejs', { result: null, error: 'CSV file is required.' });
-      return;
-    }
-
-    var uploadPath = file.filepath || file.path;
-    var sourceFile = file.originalFilename || file.name || 'fx.csv';
-
-    fs.readFile(uploadPath, function (readErr, buffer) {
-      if (readErr) {
-        res.status(400).render('import.ejs', { result: null, error: readErr.message });
+    withDb(function (dbErr, db, close) {
+      if (dbErr) {
+        res.status(500).render('import.ejs', { result: null, error: dbErr.message });
         return;
       }
 
-      var docs;
-      try {
-        docs = parseFxCsv(buffer, sourceFile);
-      } catch (parseErr) {
-        res.status(400).render('import.ejs', { result: null, error: parseErr.message });
-        return;
-      }
-
-      withDb(function (dbErr, db, close) {
-        if (dbErr) {
-          res.status(500).render('import.ejs', { result: null, error: dbErr.message });
+      importFxTrades(db, docs, function (importErr, result) {
+        close();
+        if (importErr) {
+          res.status(500).render('import.ejs', { result: null, error: importErr.message });
           return;
         }
 
-        importFxTrades(db, docs, function (importErr, result) {
-          close();
-          if (importErr) {
-            res.status(500).render('import.ejs', { result: null, error: importErr.message });
-            return;
-          }
-
-          result.label = 'FX CSV';
-          result.link = '/summary';
-          result.linkText = 'View portfolio summary';
-          res.render('import.ejs', { result: result, error: null });
-        });
+        result.label = 'FX CSV';
+        result.link = '/summary';
+        result.linkText = 'View portfolio summary';
+        res.render('import.ejs', { result: result, error: null });
       });
     });
   });
 });
 
 app.post('/import/gold', function (req, res) {
-  var form = new formidable.IncomingForm();
-  form.parse(req, function (err, fields, files) {
-    if (err) {
-      res.status(400).render('import.ejs', { result: null, error: err.message });
+  readCsvUpload(req, res, function (buffer, sourceFile) {
+    var holding;
+    try {
+      holding = parseGoldCsv(buffer, sourceFile || 'gold.csv');
+    } catch (parseErr) {
+      res.status(400).render('import.ejs', { result: null, error: parseErr.message });
       return;
     }
 
-    var file = files.csv;
-    if (Array.isArray(file)) {
-      file = file[0];
-    }
-
-    if (!file) {
-      res.status(400).render('import.ejs', { result: null, error: 'CSV file is required.' });
-      return;
-    }
-
-    var uploadPath = file.filepath || file.path;
-    var sourceFile = file.originalFilename || file.name || 'gold.csv';
-
-    fs.readFile(uploadPath, function (readErr, buffer) {
-      if (readErr) {
-        res.status(400).render('import.ejs', { result: null, error: readErr.message });
+    withDb(function (dbErr, db, close) {
+      if (dbErr) {
+        res.status(500).render('import.ejs', { result: null, error: dbErr.message });
         return;
       }
 
-      var holding;
-      try {
-        holding = parseGoldCsv(buffer, sourceFile);
-      } catch (parseErr) {
-        res.status(400).render('import.ejs', { result: null, error: parseErr.message });
-        return;
-      }
-
-      withDb(function (dbErr, db, close) {
-        if (dbErr) {
-          res.status(500).render('import.ejs', { result: null, error: dbErr.message });
+      importGoldHolding(db, holding, function (importErr, result) {
+        if (importErr) {
+          close();
+          res.status(500).render('import.ejs', { result: null, error: importErr.message });
           return;
         }
 
-        importGoldHolding(db, holding, function (importErr, result) {
-          if (importErr) {
-            close();
-            res.status(500).render('import.ejs', { result: null, error: importErr.message });
+        importTransactions(db, holding.transactions || [], function (txErr, txResult) {
+          close();
+          if (txErr) {
+            res.status(500).render('import.ejs', { result: null, error: txErr.message });
             return;
           }
 
-          importTransactions(db, holding.transactions || [], function (txErr, txResult) {
-            close();
-            if (txErr) {
-              res.status(500).render('import.ejs', { result: null, error: txErr.message });
-              return;
-            }
-
-            result.label = 'Gold CSV';
-            result.link = '/transactions';
-            result.linkText = 'View imported gold transactions';
-            result.extra = 'Gold grams: ' + holding.grams + ', buy amount JPY: ' + holding.buyAmount +
-              ', transaction rows: ' + txResult.total;
-            result.transactionInserted = txResult.inserted;
-            result.transactionUpdated = txResult.updated;
-            res.render('import.ejs', { result: result, error: null });
-          });
+          result.label = 'Gold CSV';
+          result.link = '/transactions';
+          result.linkText = 'View imported gold transactions';
+          result.extra = 'Gold grams: ' + holding.grams + ', buy amount JPY: ' + holding.buyAmount +
+            ', transaction rows: ' + txResult.total;
+          result.transactionInserted = txResult.inserted;
+          result.transactionUpdated = txResult.updated;
+          res.render('import.ejs', { result: result, error: null });
         });
       });
     });
@@ -4102,36 +3995,28 @@ app.get('/trade-chart', function (req, res) {
         }
 
         var summaryRows = buildPortfolioSummary(docsWithGold);
-        syncAssetsFromSummary(db, summaryRows, function (syncErr) {
-          if (syncErr) {
+        loadSummaryAssets(db, summaryRows, function (assetErr, assetsBySymbol) {
+          if (assetErr) {
             close();
-            res.status(500).send(syncErr.message);
+            res.status(500).send(assetErr.message);
             return;
           }
 
-          findAssetsBySymbols(db, summaryRows.map(function (row) { return row.symbol; }), function (assetErr, assetsBySymbol) {
-            if (assetErr) {
-              close();
-              res.status(500).send(assetErr.message);
+          db.collection('priceHistory').find({ symbol: { $in: symbols } }).toArray(function (historyErr, historyRows) {
+            close();
+            if (historyErr) {
+              res.status(500).send(historyErr.message);
               return;
             }
 
-            db.collection('priceHistory').find({ symbol: { $in: symbols } }).toArray(function (historyErr, historyRows) {
-              close();
-              if (historyErr) {
-                res.status(500).send(historyErr.message);
-                return;
-              }
-
-              var reportDate = getReportDate();
-              var summaryReport = buildPortfolioSummaryReport(docsWithGold, assetsBySymbol, mapPriceHistoryBySymbol(historyRows), reportDate);
-              sortTradeChartAssetsBySummaryRows(assets, summaryReport.rows);
-              attachPriceHistoryToTradeChartData(assets, historyRows, assetsBySymbol, reportDate);
-              res.render('trade-chart.ejs', {
-                assets: assets,
-                reportDate: reportDate,
-                chartDataJson: JSON.stringify(assets).replace(/</g, '\\u003c')
-              });
+            var reportDate = getReportDate();
+            var summaryReport = buildPortfolioSummaryReport(docsWithGold, assetsBySymbol, mapPriceHistoryBySymbol(historyRows), reportDate);
+            sortTradeChartAssetsBySummaryRows(assets, summaryReport.rows);
+            attachPriceHistoryToTradeChartData(assets, historyRows, assetsBySymbol, reportDate);
+            res.render('trade-chart.ejs', {
+              assets: assets,
+              reportDate: reportDate,
+              chartDataJson: JSON.stringify(assets).replace(/</g, '\\u003c')
             });
           });
         });
@@ -4403,44 +4288,37 @@ app.get('/prices', function (req, res) {
         }
         var docs = addGoldTransaction(transactionDocs, goldHolding);
         var summaryRows = buildPortfolioSummary(docs);
-        syncAssetsFromSummary(db, summaryRows, function (syncErr) {
-          if (syncErr) {
+        var symbols = summaryRows.map(function (row) { return row.symbol; });
+        loadSummaryAssets(db, summaryRows, function (assetErr, assetsBySymbol) {
+          if (assetErr) {
             close();
-            res.status(500).send(syncErr.message);
+            res.status(500).send(assetErr.message);
             return;
           }
-          var symbols = summaryRows.map(function (row) { return row.symbol; });
-          findAssetsBySymbols(db, symbols, function (assetErr, assetsBySymbol) {
-            if (assetErr) {
+          db.collection('priceHistory').find({ symbol: { $in: symbols } }).toArray(function (historyErr, historyRows) {
+            if (historyErr) {
               close();
-              res.status(500).send(assetErr.message);
+              res.status(500).send(historyErr.message);
               return;
             }
-            db.collection('priceHistory').find({ symbol: { $in: symbols } }).toArray(function (historyErr, historyRows) {
-              if (historyErr) {
-                close();
-                res.status(500).send(historyErr.message);
-                return;
-              }
-              db.collection('priceHistoryCoverage').find({ symbol: { $in: symbols } }).toArray(function (coverageErr, coverageRows) {
-                if (coverageErr) { close(); res.status(500).send(coverageErr.message); return; }
-                db.collection('stockSplits').find().toArray(function (splitErr, splitRows) {
-                  if (splitErr) { close(); res.status(500).send(splitErr.message); return; }
-                  db.collection('stockSplitScans').find().toArray(function (scanErr, scanRows) {
-                    close();
-                    if (scanErr) { res.status(500).send(scanErr.message); return; }
-                    var pending = splitRows.filter(function (row) { return row.status == 'PENDING'; }).map(function (row) {
-                      return Object.assign({}, row, { preview: stockSplitActions.previewCandidate(docs, assetsBySymbol[row.symbol], row, getReportDate(), historyRows) });
-                    });
-                    res.render('prices.ejs', {
-                      rows: buildPriceUpdateRows(buildPortfolioSummary(docs, assetsBySymbol), assetsBySymbol, historyRows, coverageRows, docs),
-                      reportDate: getReportDate(),
-                      refreshStatus: getPriceRefreshStatus(),
-                      stockSplitCandidates: pending,
-                      confirmedSplits: splitRows.filter(function (row) { return row.status == 'CONFIRMED' && row.operation != 'REMOVE'; }),
-                      splitScanAlerts: scanRows.filter(function (row) { return row.status == 'FAILED' || row.warning; }),
-                      message: req.query.message || ''
-                    });
+            db.collection('priceHistoryCoverage').find({ symbol: { $in: symbols } }).toArray(function (coverageErr, coverageRows) {
+              if (coverageErr) { close(); res.status(500).send(coverageErr.message); return; }
+              db.collection('stockSplits').find().toArray(function (splitErr, splitRows) {
+                if (splitErr) { close(); res.status(500).send(splitErr.message); return; }
+                db.collection('stockSplitScans').find().toArray(function (scanErr, scanRows) {
+                  close();
+                  if (scanErr) { res.status(500).send(scanErr.message); return; }
+                  var pending = splitRows.filter(function (row) { return row.status == 'PENDING'; }).map(function (row) {
+                    return Object.assign({}, row, { preview: stockSplitActions.previewCandidate(docs, assetsBySymbol[row.symbol], row, getReportDate(), historyRows) });
+                  });
+                  res.render('prices.ejs', {
+                    rows: buildPriceUpdateRows(buildPortfolioSummary(docs, assetsBySymbol), assetsBySymbol, historyRows, coverageRows, docs),
+                    reportDate: getReportDate(),
+                    refreshStatus: getPriceRefreshStatus(),
+                    stockSplitCandidates: pending,
+                    confirmedSplits: splitRows.filter(function (row) { return row.status == 'CONFIRMED' && row.operation != 'REMOVE'; }),
+                    splitScanAlerts: scanRows.filter(function (row) { return row.status == 'FAILED' || row.warning; }),
+                    message: req.query.message || ''
                   });
                 });
               });
@@ -4522,47 +4400,39 @@ app.get('/summary', function (req, res) {
 
         var docs = addGoldTransaction(transactionDocs, goldHolding);
         var summaryRows = buildPortfolioSummary(docs);
-        syncAssetsFromSummary(db, summaryRows, function (syncErr) {
-          if (syncErr) {
+        loadSummaryAssets(db, summaryRows, function (assetErr, assetsBySymbol) {
+          if (assetErr) {
             close();
-            res.status(500).send(syncErr.message);
+            res.status(500).send(assetErr.message);
             return;
           }
 
-          findAssetsBySymbols(db, summaryRows.map(function (row) { return row.symbol; }), function (assetErr, assetsBySymbol) {
-            if (assetErr) {
+          var symbols = summaryRows.map(function (row) { return row.symbol; });
+          db.collection('priceHistory').find({ symbol: { $in: symbols } }).toArray(function (historyErr, priceHistoryRows) {
+            if (historyErr) {
               close();
-              res.status(500).send(assetErr.message);
+              res.status(500).send(historyErr.message);
               return;
             }
 
-            var symbols = summaryRows.map(function (row) { return row.symbol; });
-            db.collection('priceHistory').find({ symbol: { $in: symbols } }).toArray(function (historyErr, priceHistoryRows) {
-              if (historyErr) {
-                close();
-                res.status(500).send(historyErr.message);
+            var report = buildPortfolioSummaryReport(docs, assetsBySymbol, mapPriceHistoryBySymbol(priceHistoryRows));
+            findAllFxTrades(db, function (fxErr, fxTrades) {
+              close();
+              if (fxErr) {
+                res.status(500).send(fxErr.message);
                 return;
               }
 
-              var report = buildPortfolioSummaryReport(docs, assetsBySymbol, mapPriceHistoryBySymbol(priceHistoryRows));
-              findAllFxTrades(db, function (fxErr, fxTrades) {
-                close();
-                if (fxErr) {
-                  res.status(500).send(fxErr.message);
-                  return;
-                }
-
-                var fxSummary = buildFxSummary(fxTrades);
-                res.render('summary.ejs', {
-                  listitem: report.rows,
-                  totals: report.totals,
-                  fxSummary: fxSummary,
-                  combinedTotals: buildCombinedSummaryTotals(report.totals, fxSummary.totals),
-                  goldHolding: goldHolding,
-                  reportDate: getReportDate(),
-                  refreshStatus: getPriceRefreshStatus(),
-                  message: req.query.message || ''
-                });
+              var fxSummary = buildFxSummary(fxTrades);
+              res.render('summary.ejs', {
+                listitem: report.rows,
+                totals: report.totals,
+                fxSummary: fxSummary,
+                combinedTotals: buildCombinedSummaryTotals(report.totals, fxSummary.totals),
+                goldHolding: goldHolding,
+                reportDate: getReportDate(),
+                refreshStatus: getPriceRefreshStatus(),
+                message: req.query.message || ''
               });
             });
           });
@@ -4595,49 +4465,41 @@ app.get('/history', function (req, res) {
 
         var docs = addGoldTransaction(transactionDocs, goldHolding);
         var summaryRows = buildPortfolioSummary(docs);
-        syncAssetsFromSummary(db, summaryRows, function (syncErr) {
-          if (syncErr) {
+        loadSummaryAssets(db, summaryRows, function (assetErr, assetsBySymbol) {
+          if (assetErr) {
             close();
-            res.status(500).send(syncErr.message);
+            res.status(500).send(assetErr.message);
             return;
           }
 
-          findAssetsBySymbols(db, summaryRows.map(function (row) { return row.symbol; }), function (assetErr, assetsBySymbol) {
-            if (assetErr) {
+          var symbols = summaryRows.map(function (row) { return row.symbol; });
+          db.collection('priceHistory').find({ symbol: { $in: symbols } }).toArray(function (historyErr, priceHistoryRows) {
+            if (historyErr) {
               close();
-              res.status(500).send(assetErr.message);
+              res.status(500).send(historyErr.message);
               return;
             }
 
-            var symbols = summaryRows.map(function (row) { return row.symbol; });
-            db.collection('priceHistory').find({ symbol: { $in: symbols } }).toArray(function (historyErr, priceHistoryRows) {
-              if (historyErr) {
-                close();
-                res.status(500).send(historyErr.message);
+            findAllFxTrades(db, function (fxErr, fxTrades) {
+              close();
+              if (fxErr) {
+                res.status(500).send(fxErr.message);
                 return;
               }
 
-              findAllFxTrades(db, function (fxErr, fxTrades) {
-                close();
-                if (fxErr) {
-                  res.status(500).send(fxErr.message);
-                  return;
-                }
-
-                var today = getLocalIsoDate();
-                var currentReport = buildPortfolioSummaryReport(docs, assetsBySymbol, mapPriceHistoryBySymbol(priceHistoryRows));
-                var currentFxSummary = buildFxSummary(fxTrades);
-                res.render('history.ejs', {
-                  history: buildCombinedSummaryHistory({
-                    transactions: docs,
-                    fxTrades: fxTrades,
-                    assetsBySymbol: assetsBySymbol,
-                    priceHistoryBySymbol: mapPriceHistoryBySymbol(priceHistoryRows),
-                    today: today
-                  }),
-                  currentCombinedTotals: buildCombinedSummaryTotals(currentReport.totals, currentFxSummary.totals),
+              var today = getLocalIsoDate();
+              var currentReport = buildPortfolioSummaryReport(docs, assetsBySymbol, mapPriceHistoryBySymbol(priceHistoryRows));
+              var currentFxSummary = buildFxSummary(fxTrades);
+              res.render('history.ejs', {
+                history: buildCombinedSummaryHistory({
+                  transactions: docs,
+                  fxTrades: fxTrades,
+                  assetsBySymbol: assetsBySymbol,
+                  priceHistoryBySymbol: mapPriceHistoryBySymbol(priceHistoryRows),
                   today: today
-                });
+                }),
+                currentCombinedTotals: buildCombinedSummaryTotals(currentReport.totals, currentFxSummary.totals),
+                today: today
               });
             });
           });
@@ -4673,53 +4535,45 @@ app.get('/history/:type/:key', function (req, res) {
 
         var docs = addGoldTransaction(transactionDocs, goldHolding);
         var summaryRows = buildPortfolioSummary(docs);
-        syncAssetsFromSummary(db, summaryRows, function (syncErr) {
-          if (syncErr) {
+        loadSummaryAssets(db, summaryRows, function (assetErr, assetsBySymbol) {
+          if (assetErr) {
             close();
-            res.status(500).send(syncErr.message);
+            res.status(500).send(assetErr.message);
             return;
           }
 
-          findAssetsBySymbols(db, summaryRows.map(function (row) { return row.symbol; }), function (assetErr, assetsBySymbol) {
-            if (assetErr) {
+          var symbols = summaryRows.map(function (row) { return row.symbol; });
+          db.collection('priceHistory').find({ symbol: { $in: symbols } }).toArray(function (historyErr, priceHistoryRows) {
+            if (historyErr) {
               close();
-              res.status(500).send(assetErr.message);
+              res.status(500).send(historyErr.message);
               return;
             }
 
-            var symbols = summaryRows.map(function (row) { return row.symbol; });
-            db.collection('priceHistory').find({ symbol: { $in: symbols } }).toArray(function (historyErr, priceHistoryRows) {
-              if (historyErr) {
-                close();
-                res.status(500).send(historyErr.message);
+            findAllFxTrades(db, function (fxErr, fxTrades) {
+              close();
+              if (fxErr) {
+                res.status(500).send(fxErr.message);
                 return;
               }
 
-              findAllFxTrades(db, function (fxErr, fxTrades) {
-                close();
-                if (fxErr) {
-                  res.status(500).send(fxErr.message);
-                  return;
-                }
+              var detail = buildCombinedSummaryPeriodDetail({
+                type: type,
+                key: key,
+                transactions: docs,
+                fxTrades: fxTrades,
+                assetsBySymbol: assetsBySymbol,
+                priceHistoryBySymbol: mapPriceHistoryBySymbol(priceHistoryRows),
+                today: getLocalIsoDate()
+              });
 
-                var detail = buildCombinedSummaryPeriodDetail({
-                  type: type,
-                  key: key,
-                  transactions: docs,
-                  fxTrades: fxTrades,
-                  assetsBySymbol: assetsBySymbol,
-                  priceHistoryBySymbol: mapPriceHistoryBySymbol(priceHistoryRows),
-                  today: getLocalIsoDate()
-                });
+              if (!detail) {
+                res.status(404).send('History period was not found.');
+                return;
+              }
 
-                if (!detail) {
-                  res.status(404).send('History period was not found.');
-                  return;
-                }
-
-                res.render('history-detail.ejs', {
-                  detail: detail
-                });
+              res.render('history-detail.ejs', {
+                detail: detail
               });
             });
           });

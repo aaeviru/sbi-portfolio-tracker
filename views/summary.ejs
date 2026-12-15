@@ -347,6 +347,7 @@
                   Imported MMF price
                 <% } else if (listitem[i].assetType == 'FUND') { %>
                   <form class="mapping" action="/assets/mapping" method="post">
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                     <input type="hidden" name="symbol" value="<%= listitem[i].symbol %>">
                     <input type="text" name="priceSourceUrl" value="<%= listitem[i].priceSourceUrl %>" placeholder="Yahoo fund URL or code">
                     <button type="submit">Save</button>

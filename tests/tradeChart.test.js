@@ -251,6 +251,7 @@ var html = ejs.render(fs.readFileSync(viewPath, 'utf8'), {
   assets: assets,
   chartDataJson: JSON.stringify(assets),
   reportDate: '2026-06-18',
+  csrfToken: 'test-token',
   appVersion: require('../package.json').version
 }, { filename: viewPath });
 assert.ok(html.indexOf('v' + require('../package.json').version) >= 0);

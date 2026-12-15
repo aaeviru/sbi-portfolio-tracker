@@ -296,6 +296,7 @@
         <div>Report date (JST): <strong><%= reportDate %></strong></div>
       </div>
       <form action="/prices/refresh" method="post">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <button id="update-all" class="primary" type="submit" <%= refreshStatus.status == 'RUNNING' ? 'disabled' : '' %>>Update All</button>
       </form>
     </div>
@@ -353,13 +354,20 @@
             </table></div>
           <% } %>
           <div class="split-actions">
-            <form action="/prices/splits/<%= encodeURIComponent(event.id) %>/confirm" method="post"><button class="primary" type="submit">Confirm and apply</button></form>
-            <form action="/prices/splits/<%= encodeURIComponent(event.id) %>/dismiss" method="post"><button type="submit">Dismiss</button></form>
+            <form action="/prices/splits/<%= encodeURIComponent(event.id) %>/confirm" method="post">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button class="primary" type="submit">Confirm and apply</button>
+            </form>
+            <form action="/prices/splits/<%= encodeURIComponent(event.id) %>/dismiss" method="post">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button type="submit">Dismiss</button>
+            </form>
           </div>
         </div>
       <% }); %>
       <h3>Add or correct a split manually</h3>
       <form action="/prices/splits/manual" method="post">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <div class="manual-fields">
           <label>Action<select name="operation"><option value="ADD">Add split</option><option value="REPLACE">Correct confirmed split</option><option value="REMOVE">Remove confirmed split</option></select></label>
           <label>Symbol<input name="symbol" placeholder="8316.T" required></label>
@@ -448,6 +456,7 @@
               </td>
               <td>
                 <form action="/prices/<%= encodeURIComponent(row.symbol) %>/refresh" method="post">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                   <button type="submit" <%= refreshStatus.status == 'RUNNING' ? 'disabled' : '' %>>Retry</button>
                 </form>
               </td>

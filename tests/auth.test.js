@@ -1,6 +1,7 @@
 var assert = require('assert');
 var runApplication = require('./helpers/application-process').runApplication;
 var requestApp = require('./helpers/request-app');
+var forms = require('./helpers/forms');
 
 var productionAuth = {
   SBI_LOCAL_ONLY: 'false',
@@ -112,23 +113,20 @@ async function verifyProxyCookies() {
   ];
   for (var scenario of cases) {
     var forwarded = { 'X-Forwarded-Proto': scenario.protocol, 'X-Forwarded-For': '2001:db8::10' };
-    var login = await requestApp(app.app, '/login', {
-      method: 'POST',
-      remoteAddress: scenario.address,
-      headers: Object.assign({ 'Content-Type': 'application/x-www-form-urlencoded' }, forwarded),
-      body: 'password=production-password'
-    });
+    var options = { remoteAddress: scenario.address, headers: forwarded };
+    var login = await forms.login(app.app, productionAuth.SBI_AUTH_PASSWORD, options);
     assert.strictEqual(login.status, 302);
     assert.strictEqual(login.headers.location, '/summary');
     var cookie = login.headers['set-cookie'][0];
     assert.match(cookie, /; HttpOnly; SameSite=Lax/);
     assert.strictEqual(cookie.includes('; Secure'), scenario.secure, scenario.address + ' via ' + scenario.protocol);
 
-    var logout = await requestApp(app.app, '/logout', {
-      method: 'POST',
+    var session = cookie.split(';')[0];
+    var page = await requestApp(app.app, '/import', {
       remoteAddress: scenario.address,
-      headers: Object.assign({ Cookie: cookie.split(';')[0] }, forwarded)
+      headers: Object.assign({ Cookie: session }, forwarded)
     });
+    var logout = await forms.postForm(app.app, '/logout', session, { _csrf: forms.formToken(page) }, options);
     assert.strictEqual(logout.status, 302);
     assert.match(logout.headers['set-cookie'][0], /Max-Age=0/);
     assert.strictEqual(logout.headers['set-cookie'][0].includes('; Secure'), scenario.secure);

@@ -6,6 +6,7 @@ var path = require('path');
 var testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sbi-stock-splits-'));
 process.env.SBI_PORTFOLIO_DB_PATH = path.join(testDir, 'test.sqlite');
 process.env.SBI_LOCAL_ONLY = 'true';
+process.env.SBI_AUTH_PASSWORD = 'test-only-password';
 var withDb = require('../lib/db').withDb;
 var splitMath = require('../lib/stockSplits');
 var scanner = require('../lib/stockSplitScan');
@@ -14,6 +15,7 @@ var store = require('../lib/stockSplitStore');
 var summary = require('../lib/portfolioSummary');
 var app = require('../app').app;
 var requestApp = require('./helpers/request-app');
+var forms = require('./helpers/forms');
 var html = fs.readFileSync(path.join(__dirname, 'fixtures', 'yahoo8316Split.html'), 'utf8');
 
 function openDb() {
@@ -114,8 +116,7 @@ async function main() {
     assert.strictEqual(preview.after.remainingCost, 660000);
     assert.strictEqual(preview.after.fifoRealizedPl, 165790);
 
-    var login = await requestApp(app, '/login', { method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'password=admin' });
+    var login = await forms.login(app, process.env.SBI_AUTH_PASSWORD);
     assert.strictEqual(login.status, 302);
     var cookie = login.headers['set-cookie'][0].split(';')[0];
     var pricesPage = await requestApp(app, '/prices', { headers: { Cookie: cookie } });
@@ -123,8 +124,8 @@ async function main() {
     assert.ok(pricesPage.body.includes('Confirm and apply'));
     assert.ok(pricesPage.body.includes('Yahoo Japan history'));
     assert.ok(pricesPage.body.includes('data-number="200"'));
-    var confirm = await requestApp(app, '/prices/splits/' + encodeURIComponent(pending.id) + '/confirm',
-      { method: 'POST', headers: { Cookie: cookie } });
+    var confirm = await forms.postForm(app, '/prices/splits/' + encodeURIComponent(pending.id) + '/confirm',
+      cookie, { _csrf: forms.formToken(pricesPage) });
     assert.strictEqual(confirm.status, 302);
     var summaryPage = await requestApp(app, '/summary', { headers: { Cookie: cookie } });
     assert.strictEqual(summaryPage.status, 200);

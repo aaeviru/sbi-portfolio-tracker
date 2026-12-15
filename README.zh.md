@@ -160,6 +160,12 @@ npm start
 
 在可信代理上，用已验证的连接信息覆盖客户端传入的 `X-Forwarded-Proto`、`X-Forwarded-Host` 和 `X-Forwarded-For`。浏览器侧连接使用 HTTPS 时，把 `X-Forwarded-Proto` 设置为 `https`。登录和退出响应会带上 `Secure` Cookie 属性。如果应用看到的内网直连来源与可信代理地址不同，内网 HTTP 仍可使用。
 
+### 表单安全与登录重试
+
+应用会自动在表单中加入隐藏字段 `_csrf`。每次 POST 都需要该字段和对应的浏览器 Cookie。上传时应先提交该字段，再提交 CSV 文件。切换登录会话后，如果旧表单返回 403，刷新页面再提交即可。
+
+在 15 分钟内输错密码 5 次后，从第 5 次失败起暂停登录 15 分钟。登录页会显示剩余等待时间，HTTP 429 响应的 `Retry-After` 以秒为单位。登录成功会清零计数。每个 IPv4 地址或 IPv6 /64 网段共用一个计数器，计数仅保存在当前 Node.js 进程中，重启后清零。
+
 ## OpenAI 设置（可选）
 
 Daily Report 页面即使没有 API key 也可以使用：它会生成可复制到 ChatGPT 的 prompt。如果希望在应用内直接生成并保存报告，请设置：

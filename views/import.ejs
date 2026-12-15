@@ -72,6 +72,7 @@
       <h2>Stock / Fund / US Stock CSV</h2>
       <p class="hint">Use this for SBI transaction CSV files, US stock payment records, and dividend/distribution CSV files.</p>
       <form action="/import/sbi" method="post" enctype="multipart/form-data">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <p>
           <input type="file" name="csv" accept=".csv,text/csv" required>
         </p>
@@ -85,6 +86,7 @@
       <h2>FX CSV</h2>
       <p class="hint">Use this for SBI FX settlement CSV files like kessai20260610.csv.</p>
       <form action="/import/fx" method="post" enctype="multipart/form-data">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <p>
           <input type="file" name="csv" accept=".csv,text/csv" required>
         </p>
@@ -98,6 +100,7 @@
       <h2>Gold CSV</h2>
       <p class="hint">Use this for SBI gold order reference CSV files like OrderRefer20260610231019.csv.</p>
       <form action="/import/gold" method="post" enctype="multipart/form-data">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <p>
           <input type="file" name="csv" accept=".csv,text/csv" required>
         </p>

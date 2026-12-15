@@ -191,6 +191,7 @@
     <% } %>
 
     <form class="toolbar" action="/daily-report/generate" method="post">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <label>
         Report date (JST)
         <input type="date" name="reportDate" value="<%= snapshot.reportDate %>">

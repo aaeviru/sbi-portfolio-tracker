@@ -135,6 +135,7 @@ assert.strictEqual(quoteFailureRow.status, 'FAILED');
 assert.strictEqual(quoteFailureRow.priceError, 'HTTP 503');
 
 ejs.renderFile(path.join(__dirname, '..', 'views', 'prices.ejs'), {
+  csrfToken: 'test-token',
   appVersion: '0.1.2',
   reportDate: '2026-08-05',
   message: '',

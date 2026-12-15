@@ -9,6 +9,7 @@
     <li id="daily-report"><a href="/daily-report">Daily Report</a></li>
     <li>
       <form class="logout-form" action="/logout" method="post">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <button class="logout-button" type="submit">Logout</button>
       </form>
     </li>
