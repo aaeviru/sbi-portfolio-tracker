@@ -54,6 +54,7 @@
 
 <body>
   <form class="login" action="/login" method="post">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
     <h1>Login</h1>
     <% if (error) { %>
       <p class="error"><%= error %></p>

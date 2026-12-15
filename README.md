@@ -160,6 +160,12 @@ Set `SBI_TRUSTED_PROXY_IPS` in the application environment to the proxy's source
 
 Configure the trusted proxy to overwrite incoming `X-Forwarded-Proto`, `X-Forwarded-Host`, and `X-Forwarded-For` headers with values from its verified connection path. Use `https` for `X-Forwarded-Proto` when the browser-facing connection uses HTTPS. Login and logout then set the `Secure` cookie attribute. Direct LAN HTTP still works when the application sees the client as a separate, untrusted peer.
 
+### Form security and login retries
+
+Use the forms served by the app. Each POST needs the hidden `_csrf` field and the matching browser cookie. Uploads send this field before the CSV file. If a form returns 403 after a session change, reload the page before submitting again.
+
+Five failed passwords within a 15-minute window block further login attempts for 15 minutes from the fifth failure. The login page shows the remaining wait and HTTP 429 includes `Retry-After` in seconds. A successful login clears the counter. Each IPv4 address or IPv6 /64 shares a counter in the current Node.js process. Restarting the process resets the counters.
+
 ## Optional OpenAI Setup
 
 The Daily Report page works without an API key by generating prompts that can be copied into ChatGPT. To generate and save reports directly inside the app, set:

@@ -6,9 +6,11 @@ var path = require('path');
 var testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sbi-chart-split-'));
 process.env.SBI_PORTFOLIO_DB_PATH = path.join(testDir, 'test.sqlite');
 process.env.SBI_LOCAL_ONLY = 'true';
+process.env.SBI_AUTH_PASSWORD = 'test-only-password';
 var withDb = require('../lib/db').withDb;
 var app = require('../app').app;
 var requestApp = require('./helpers/request-app');
+var forms = require('./helpers/forms');
 
 function openDb() {
   return new Promise(function (resolve, reject) {
@@ -45,8 +47,7 @@ async function main() {
       var doc = Object.assign({ symbol: '8316.T', source: 'YAHOO_CHART' }, row);
       await save(opened.db.collection('priceHistory'), { symbol: doc.symbol, priceDate: doc.priceDate, source: doc.source }, doc);
     }
-    var login = await requestApp(app, '/login', { method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'password=admin' });
+    var login = await forms.login(app, process.env.SBI_AUTH_PASSWORD);
     assert.strictEqual(login.status, 302);
     var cookie = login.headers['set-cookie'][0].split(';')[0];
     var page = await requestApp(app, '/trade-chart', { headers: { Cookie: cookie } });
@@ -69,8 +70,8 @@ async function main() {
     assert.strictEqual(stock.splitAdjusted, true);
     assert.strictEqual(stock.priceHistory.find(function (row) { return row.date == '2024-09-26'; }).close, 4587,
       'pending 2024 event must not change the chart');
-    var confirmOlder = await requestApp(app, '/prices/splits/YAHOO%3A8316.T%3A2024-09-27/confirm',
-      { method: 'POST', headers: { Cookie: cookie } });
+    var confirmOlder = await forms.postForm(app, '/prices/splits/YAHOO%3A8316.T%3A2024-09-27/confirm',
+      cookie, { _csrf: forms.formToken(page) });
     assert.strictEqual(confirmOlder.status, 302);
     var updatedPage = await requestApp(app, '/trade-chart', { headers: { Cookie: cookie } });
     assert.strictEqual(updatedPage.status, 200);

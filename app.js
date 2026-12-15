@@ -1,5 +1,6 @@
 var express = require('express');
-var formidable = require('formidable');
+var csrf = require('./lib/csrf');
+var loginLimit = require('./lib/loginLimit');
 var fs = require('fs');
 var path = require('path')
 var crypto = require('crypto');
@@ -31,6 +32,7 @@ var app = express();
 
 var PORT = Number(process.env.PORT || 80);
 var AUTH_COOKIE_NAME = 'sbi_auth';
+var LOGIN_COOKIE_NAME = 'sbi_login';
 var authConfig = null;
 var JWT_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
 var importSplitScanJob = { status: 'IDLE', queued: [], currentSymbol: '', results: [] };
@@ -126,7 +128,7 @@ function verifyJwt(token, secret) {
 }
 
 function parseCookies(cookieHeader) {
-  var cookies = {};
+  var cookies = Object.create(null);
   String(cookieHeader || '').split(';').forEach(function (part) {
     var index = part.indexOf('=');
     if (index < 0) {
@@ -135,7 +137,7 @@ function parseCookies(cookieHeader) {
     var name = part.slice(0, index).trim();
     var value = part.slice(index + 1).trim();
     if (name) {
-      cookies[name] = decodeURIComponent(value);
+      cookies[name] = value;
     }
   });
   return cookies;
@@ -145,19 +147,20 @@ function makeAuthToken() {
   var now = Math.floor(Date.now() / 1000);
   return signJwt({
     sub: 'sbi-local-user',
+    jti: crypto.randomBytes(16).toString('hex'),
     iat: now,
     exp: now + JWT_MAX_AGE_SECONDS
   }, getAuthConfig().jwtSecret);
 }
 
-function setAuthCookie(req, res, token, maxAge) {
-  var cookie = AUTH_COOKIE_NAME + '=' + encodeURIComponent(token) +
+function setCookie(req, res, name, token, maxAge) {
+  var cookie = name + '=' + encodeURIComponent(token) +
     '; Max-Age=' + maxAge +
     '; Path=/' +
     '; HttpOnly' +
     '; SameSite=Lax' +
     (req.secure ? '; Secure' : '');
-  res.setHeader('Set-Cookie', cookie);
+  res.append('Set-Cookie', cookie);
 }
 
 function normalizeNextPath(value) {
@@ -168,59 +171,72 @@ function normalizeNextPath(value) {
   return value;
 }
 
-function isAuthenticated(req) {
+app.use(function (req, res, next) {
+  res.set('Cache-Control', 'no-store');
   var cookies = parseCookies(req.headers.cookie);
-  return !!verifyJwt(cookies[AUTH_COOKIE_NAME], getAuthConfig().jwtSecret);
-}
-
-function authMiddleware(req, res, next) {
-  if (req.path == '/login' || req.path == '/logout') {
-    next();
-    return;
+  var secret = getAuthConfig().jwtSecret;
+  var session = cookies[AUTH_COOKIE_NAME];
+  if (verifyJwt(session, secret)) {
+    req.authenticated = true;
+    res.locals.csrfToken = csrf.token(session, secret);
+  } else if (/^[a-f0-9]{64}$/.test(cookies[LOGIN_COOKIE_NAME])) {
+    res.locals.csrfToken = csrf.token(cookies[LOGIN_COOKIE_NAME], secret);
   }
-
-  if (isAuthenticated(req)) {
-    next();
-    return;
-  }
-
-  res.redirect('/login?next=' + encodeURIComponent(req.originalUrl || '/summary'));
-}
+  next();
+});
 
 app.get('/login', function (req, res) {
   var nextPath = normalizeNextPath(req.query.next);
-  if (isAuthenticated(req)) {
-    res.redirect(nextPath);
-    return;
+  if (req.authenticated) {
+    return res.redirect(nextPath);
   }
-
+  if (!res.locals.csrfToken) {
+    var nonce = crypto.randomBytes(32).toString('hex');
+    setCookie(req, res, LOGIN_COOKIE_NAME, nonce, 30 * 60);
+    res.locals.csrfToken = csrf.token(nonce, getAuthConfig().jwtSecret);
+  }
   res.render('login.ejs', {
     error: req.query.error || '',
     next: nextPath
   });
 });
 
-app.post('/login', function (req, res) {
-  var password = cleanCsvValue(req.body.password);
+app.post('/login', csrf.protect, function (req, res) {
   var nextPath = normalizeNextPath(req.body.next);
-  var expected = Buffer.from(getAuthConfig().password);
-  var actual = Buffer.from(password);
-  var ok = expected.length == actual.length && crypto.timingSafeEqual(expected, actual);
-  if (!ok) {
-    res.redirect('/login?error=' + encodeURIComponent('Invalid password') + '&next=' + encodeURIComponent(nextPath));
-    return;
+  var result = loginLimit.check(req.ip, function () {
+    if (typeof req.body.password !== 'string') return false;
+    var expected = Buffer.from(getAuthConfig().password);
+    var actual = Buffer.from(cleanCsvValue(req.body.password));
+    return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+  });
+  if (result.retryAfter) {
+    res.set('Retry-After', String(result.retryAfter));
+    return res.status(429).render('login.ejs', {
+      error: 'Too many failed attempts. Try again in ' + result.retryAfter + ' seconds.',
+      next: nextPath
+    });
+  }
+  if (!result.ok) {
+    return res.redirect('/login?error=' + encodeURIComponent('Invalid password') + '&next=' + encodeURIComponent(nextPath));
   }
 
-  setAuthCookie(req, res, makeAuthToken(), JWT_MAX_AGE_SECONDS);
+  setCookie(req, res, AUTH_COOKIE_NAME, makeAuthToken(), JWT_MAX_AGE_SECONDS);
+  setCookie(req, res, LOGIN_COOKIE_NAME, '', 0);
   res.redirect(nextPath);
 });
 
-app.post('/logout', function (req, res) {
-  setAuthCookie(req, res, '', 0);
-  res.redirect('/login');
+app.use(function (req, res, next) {
+  if (req.authenticated) return next();
+  res.redirect('/login?next=' + encodeURIComponent(req.originalUrl || '/summary'));
 });
 
-app.use(authMiddleware);
+app.post(['/import/sbi', '/import/fx', '/import/gold'], csrf.parseCsvUpload);
+app.use(csrf.protect);
+
+app.post('/logout', function (req, res) {
+  setCookie(req, res, AUTH_COOKIE_NAME, '', 0);
+  res.redirect('/login');
+});
 
 function parseCsvLine(line) {
   var values = [];
@@ -3799,187 +3815,127 @@ app.get('/import', function (req, res) {
   res.render('import.ejs', { result: null, error: null });
 });
 
-app.post('/import/sbi', function (req, res) {
-  var form = new formidable.IncomingForm();
-  form.parse(req, function (err, fields, files) {
+function readCsvUpload(req, res, callback) {
+  var file = req.csvFile;
+  if (!file) {
+    return res.status(400).render('import.ejs', { result: null, error: 'CSV file is required.' });
+  }
+
+  var uploadPath = file.filepath || file.path;
+  fs.readFile(uploadPath, function (err, buffer) {
+    fs.unlink(uploadPath, function (unlinkErr) {
+      if (unlinkErr) console.error('Could not remove temporary CSV:', unlinkErr.code);
+    });
     if (err) {
-      res.status(400).render('import.ejs', { result: null, error: err.message });
+      return res.status(400).render('import.ejs', { result: null, error: err.message });
+    }
+    callback(buffer, file.originalFilename || file.name);
+  });
+}
+
+app.post('/import/sbi', function (req, res) {
+  readCsvUpload(req, res, function (buffer, sourceFile) {
+    var docs;
+    try {
+      docs = parseSbiCsv(buffer, sourceFile || 'sbi.csv');
+    } catch (parseErr) {
+      res.status(400).render('import.ejs', { result: null, error: parseErr.message });
       return;
     }
 
-    var file = files.csv;
-    if (Array.isArray(file)) {
-      file = file[0];
-    }
-
-    if (!file) {
-      res.status(400).render('import.ejs', { result: null, error: 'CSV file is required.' });
-      return;
-    }
-
-    var uploadPath = file.filepath || file.path;
-    var sourceFile = file.originalFilename || file.name || 'sbi.csv';
-
-    fs.readFile(uploadPath, function (readErr, buffer) {
-      if (readErr) {
-        res.status(400).render('import.ejs', { result: null, error: readErr.message });
+    withDb(function (dbErr, db, close) {
+      if (dbErr) {
+        res.status(500).render('import.ejs', { result: null, error: dbErr.message });
         return;
       }
 
-      var docs;
-      try {
-        docs = parseSbiCsv(buffer, sourceFile);
-      } catch (parseErr) {
-        res.status(400).render('import.ejs', { result: null, error: parseErr.message });
-        return;
-      }
-
-      withDb(function (dbErr, db, close) {
-        if (dbErr) {
-          res.status(500).render('import.ejs', { result: null, error: dbErr.message });
+      importTransactions(db, docs, function (importErr, result) {
+        close();
+        if (importErr) {
+          res.status(500).render('import.ejs', { result: null, error: importErr.message });
           return;
         }
 
-        importTransactions(db, docs, function (importErr, result) {
-          close();
-          if (importErr) {
-            res.status(500).render('import.ejs', { result: null, error: importErr.message });
-            return;
-          }
-
-          startImportSplitScanJob(Object.keys(findFirstStockTradeDates(docs)));
-          result.label = 'SBI CSV';
-          result.link = '/transactions';
-          result.linkText = 'View imported transactions';
-          res.render('import.ejs', { result: result, error: null });
-        });
+        startImportSplitScanJob(Object.keys(findFirstStockTradeDates(docs)));
+        result.label = 'SBI CSV';
+        result.link = '/transactions';
+        result.linkText = 'View imported transactions';
+        res.render('import.ejs', { result: result, error: null });
       });
     });
   });
 });
 
 app.post('/import/fx', function (req, res) {
-  var form = new formidable.IncomingForm();
-  form.parse(req, function (err, fields, files) {
-    if (err) {
-      res.status(400).render('import.ejs', { result: null, error: err.message });
+  readCsvUpload(req, res, function (buffer, sourceFile) {
+    var docs;
+    try {
+      docs = parseFxCsv(buffer, sourceFile || 'fx.csv');
+    } catch (parseErr) {
+      res.status(400).render('import.ejs', { result: null, error: parseErr.message });
       return;
     }
 
-    var file = files.csv;
-    if (Array.isArray(file)) {
-      file = file[0];
-    }
-
-    if (!file) {
-      res.status(400).render('import.ejs', { result: null, error: 'CSV file is required.' });
-      return;
-    }
-
-    var uploadPath = file.filepath || file.path;
-    var sourceFile = file.originalFilename || file.name || 'fx.csv';
-
-    fs.readFile(uploadPath, function (readErr, buffer) {
-      if (readErr) {
-        res.status(400).render('import.ejs', { result: null, error: readErr.message });
+    withDb(function (dbErr, db, close) {
+      if (dbErr) {
+        res.status(500).render('import.ejs', { result: null, error: dbErr.message });
         return;
       }
 
-      var docs;
-      try {
-        docs = parseFxCsv(buffer, sourceFile);
-      } catch (parseErr) {
-        res.status(400).render('import.ejs', { result: null, error: parseErr.message });
-        return;
-      }
-
-      withDb(function (dbErr, db, close) {
-        if (dbErr) {
-          res.status(500).render('import.ejs', { result: null, error: dbErr.message });
+      importFxTrades(db, docs, function (importErr, result) {
+        close();
+        if (importErr) {
+          res.status(500).render('import.ejs', { result: null, error: importErr.message });
           return;
         }
 
-        importFxTrades(db, docs, function (importErr, result) {
-          close();
-          if (importErr) {
-            res.status(500).render('import.ejs', { result: null, error: importErr.message });
-            return;
-          }
-
-          result.label = 'FX CSV';
-          result.link = '/summary';
-          result.linkText = 'View portfolio summary';
-          res.render('import.ejs', { result: result, error: null });
-        });
+        result.label = 'FX CSV';
+        result.link = '/summary';
+        result.linkText = 'View portfolio summary';
+        res.render('import.ejs', { result: result, error: null });
       });
     });
   });
 });
 
 app.post('/import/gold', function (req, res) {
-  var form = new formidable.IncomingForm();
-  form.parse(req, function (err, fields, files) {
-    if (err) {
-      res.status(400).render('import.ejs', { result: null, error: err.message });
+  readCsvUpload(req, res, function (buffer, sourceFile) {
+    var holding;
+    try {
+      holding = parseGoldCsv(buffer, sourceFile || 'gold.csv');
+    } catch (parseErr) {
+      res.status(400).render('import.ejs', { result: null, error: parseErr.message });
       return;
     }
 
-    var file = files.csv;
-    if (Array.isArray(file)) {
-      file = file[0];
-    }
-
-    if (!file) {
-      res.status(400).render('import.ejs', { result: null, error: 'CSV file is required.' });
-      return;
-    }
-
-    var uploadPath = file.filepath || file.path;
-    var sourceFile = file.originalFilename || file.name || 'gold.csv';
-
-    fs.readFile(uploadPath, function (readErr, buffer) {
-      if (readErr) {
-        res.status(400).render('import.ejs', { result: null, error: readErr.message });
+    withDb(function (dbErr, db, close) {
+      if (dbErr) {
+        res.status(500).render('import.ejs', { result: null, error: dbErr.message });
         return;
       }
 
-      var holding;
-      try {
-        holding = parseGoldCsv(buffer, sourceFile);
-      } catch (parseErr) {
-        res.status(400).render('import.ejs', { result: null, error: parseErr.message });
-        return;
-      }
-
-      withDb(function (dbErr, db, close) {
-        if (dbErr) {
-          res.status(500).render('import.ejs', { result: null, error: dbErr.message });
+      importGoldHolding(db, holding, function (importErr, result) {
+        if (importErr) {
+          close();
+          res.status(500).render('import.ejs', { result: null, error: importErr.message });
           return;
         }
 
-        importGoldHolding(db, holding, function (importErr, result) {
-          if (importErr) {
-            close();
-            res.status(500).render('import.ejs', { result: null, error: importErr.message });
+        importTransactions(db, holding.transactions || [], function (txErr, txResult) {
+          close();
+          if (txErr) {
+            res.status(500).render('import.ejs', { result: null, error: txErr.message });
             return;
           }
 
-          importTransactions(db, holding.transactions || [], function (txErr, txResult) {
-            close();
-            if (txErr) {
-              res.status(500).render('import.ejs', { result: null, error: txErr.message });
-              return;
-            }
-
-            result.label = 'Gold CSV';
-            result.link = '/transactions';
-            result.linkText = 'View imported gold transactions';
-            result.extra = 'Gold grams: ' + holding.grams + ', buy amount JPY: ' + holding.buyAmount +
-              ', transaction rows: ' + txResult.total;
-            result.transactionInserted = txResult.inserted;
-            result.transactionUpdated = txResult.updated;
-            res.render('import.ejs', { result: result, error: null });
-          });
+          result.label = 'Gold CSV';
+          result.link = '/transactions';
+          result.linkText = 'View imported gold transactions';
+          result.extra = 'Gold grams: ' + holding.grams + ', buy amount JPY: ' + holding.buyAmount +
+            ', transaction rows: ' + txResult.total;
+          result.transactionInserted = txResult.inserted;
+          result.transactionUpdated = txResult.updated;
+          res.render('import.ejs', { result: result, error: null });
         });
       });
     });
