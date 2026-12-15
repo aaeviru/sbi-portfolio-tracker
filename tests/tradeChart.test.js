@@ -248,6 +248,7 @@ assert.strictEqual(usStock.completedHistoryLastDate, '2026-06-05');
 
 var viewPath = path.join(__dirname, '..', 'views', 'trade-chart.ejs');
 var html = ejs.render(fs.readFileSync(viewPath, 'utf8'), {
+  cspNonce: 'test-nonce',
   assets: assets,
   chartDataJson: JSON.stringify(assets),
   reportDate: '2026-06-18',

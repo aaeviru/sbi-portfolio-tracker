@@ -137,6 +137,7 @@ assert.strictEqual(quoteFailureRow.priceError, 'HTTP 503');
 ejs.renderFile(path.join(__dirname, '..', 'views', 'prices.ejs'), {
   csrfToken: 'test-token',
   appVersion: '0.1.2',
+  cspNonce: 'test-nonce',
   reportDate: '2026-08-05',
   message: '',
   stockSplitCandidates: [],

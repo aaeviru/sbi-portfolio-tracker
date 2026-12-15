@@ -53,7 +53,11 @@ var priceRefreshJob = {
 app.set('view engine', 'ejs');
 app.set('trust proxy', authConfiguration.loadTrustedProxyIps(process.env.SBI_TRUSTED_PROXY_IPS));
 app.locals.appVersion = APP_VERSION;
-app.use(express.static('public'));
+app.disable('x-powered-by');
+app.use(require('./lib/securityHeaders')(process.env));
+app.get('/menu.css', function (req, res) {
+  res.sendFile('menu.css', { root: path.join(__dirname, 'public') });
+});
 const bodyParser = require('body-parser')
 
 app.use(

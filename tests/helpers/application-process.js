@@ -13,6 +13,7 @@ function runApplication(args, options) {
   delete childEnv.SBI_AUTH_PASSWORD;
   delete childEnv.SBI_JWT_SECRET;
   delete childEnv.SBI_TRUSTED_PROXY_IPS;
+  delete childEnv.SBI_HSTS_HOST;
   childEnv.SBI_PORTFOLIO_DB_PATH = path.join(directory, 'test.sqlite');
   Object.assign(childEnv, options.env, {
     PORT: '0',

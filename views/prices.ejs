@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" type="text/css" href="/menu.css">
   <title>Price Update</title>
-  <style>
+  <style nonce="<%= cspNonce %>">
     body {
       margin: 0;
       font-family: sans-serif;
@@ -212,7 +212,7 @@
       }
     }
   </style>
-  <script>
+  <script nonce="<%= cspNonce %>">
     function highlightNav() {
       var item = document.getElementById('prices');
       if (item) item.className += ' active';
@@ -279,6 +279,9 @@
     window.onload = function () {
       highlightNav();
       formatNumbers();
+      document.querySelectorAll('[data-filter]').forEach(function (button) {
+        button.addEventListener('click', function () { setFilter(button.dataset.filter); });
+      });
       setFilter('ALL');
       if (document.body.getAttribute('data-initial-status') == 'RUNNING' || document.body.getAttribute('data-initial-import-status') == 'RUNNING') {
         pollRefresh();
@@ -390,10 +393,10 @@
 
     <div class="toolbar">
       <div class="filter-group" role="group" aria-label="Price status filter">
-        <button type="button" data-filter="ALL" onclick="setFilter('ALL')">All</button>
-        <button type="button" data-filter="NEEDS_UPDATE" onclick="setFilter('NEEDS_UPDATE')">Needs update</button>
-        <button type="button" data-filter="FAILED" onclick="setFilter('FAILED')">Failed</button>
-        <button type="button" data-filter="UP_TO_DATE" onclick="setFilter('UP_TO_DATE')">Up to date</button>
+        <button type="button" data-filter="ALL">All</button>
+        <button type="button" data-filter="NEEDS_UPDATE">Needs update</button>
+        <button type="button" data-filter="FAILED">Failed</button>
+        <button type="button" data-filter="UP_TO_DATE">Up to date</button>
       </div>
     </div>
 
