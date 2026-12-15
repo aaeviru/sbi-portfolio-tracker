@@ -4,7 +4,6 @@ var loginLimit = require('./lib/loginLimit');
 var fs = require('fs');
 var path = require('path')
 var crypto = require('crypto');
-var isIP = require('node:net').isIP;
 var TextDecoder = require('util').TextDecoder;
 var APP_VERSION = require('./package.json').version;
 var buildPortfolioSummary = require('./lib/portfolioSummary').buildPortfolioSummary;
@@ -3765,8 +3764,8 @@ app.get('/network', function (req, res) {
   var forwarded = req.get('X-Forwarded-Proto');
   var client = req.ip;
   res.render('network.ejs', {
-    peer: peer,
-    clientIp: isIP(client) ? client : 'Invalid',
+    peer: authConfiguration.isPlainIp(peer) ? peer : 'Invalid',
+    clientIp: authConfiguration.isPlainIp(client) ? client : 'Invalid',
     trusted: trusted,
     forwarded: forwarded === undefined ? 'Absent' :
       forwarded.includes(',') ? 'Multiple values' : protocolLabel(forwarded),

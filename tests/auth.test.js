@@ -99,7 +99,7 @@ acceptedStartup({
 
 acceptedStartup(Object.assign({ NODE_ENV: 'production', SBI_TRUSTED_PROXY_IPS: '2001:db8::10' }, productionAuth), '0.0.0.0');
 
-['true', '2001:db8::/64', 'proxy.local', '2001:db8::10,'].forEach(function (invalidProxy) {
+['true', '2001:db8::/64', 'fe80::10%eth0', 'proxy.local', '2001:db8::10,'].forEach(function (invalidProxy) {
   var startup = productionStartup(Object.assign({}, productionAuth, { SBI_TRUSTED_PROXY_IPS: invalidProxy }));
   assert.notStrictEqual(startup.status, 0);
   assert.match(startup.stderr, /SBI_TRUSTED_PROXY_IPS must contain/);
@@ -240,6 +240,8 @@ async function verifyNetworkPage() {
   var multiple = await visit('2001:db8::10', { 'X-Forwarded-Proto': 'https, http' });
   expectRow(multiple, 'X-Forwarded-Proto', 'Multiple values');
   expectRow(multiple, 'Express protocol', 'HTTPS');
+  var scoped = await visit('2001:db8::10', { 'X-Forwarded-For': '2001:db8::42%private-marker' });
+  expectRow(scoped, 'Client IP', 'Invalid');
   var malformed = await visit('2001:db8::10', {
     'X-Forwarded-For': 'private-marker', 'X-Forwarded-Proto': '<private-marker>'
   });
