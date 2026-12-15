@@ -154,6 +154,12 @@ npm start
 
 Local-only mode binds to `127.0.0.1`, uses `admin` when no password is supplied, and uses a separate development-only JWT secret. Never enable `SBI_LOCAL_ONLY` for an internet-facing deployment.
 
+### HTTPS behind a reverse proxy
+
+Set `SBI_TRUSTED_PROXY_IPS` in the application environment to the proxy's source IP address as seen by Node.js. For example, `SBI_TRUSTED_PROXY_IPS=2001:db8::10` shows the IPv6 format. Use commas between addresses. With an empty setting, Express treats requests as direct connections.
+
+Configure the trusted proxy to overwrite incoming `X-Forwarded-Proto`, `X-Forwarded-Host`, and `X-Forwarded-For` headers with values from its verified connection path. Use `https` for `X-Forwarded-Proto` when the browser-facing connection uses HTTPS. Login and logout then set the `Secure` cookie attribute. Direct LAN HTTP still works when the application sees the client as a separate, untrusted peer.
+
 ## Optional OpenAI Setup
 
 The Daily Report page works without an API key by generating prompts that can be copied into ChatGPT. To generate and save reports directly inside the app, set:

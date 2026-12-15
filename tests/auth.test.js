@@ -1,5 +1,13 @@
 var assert = require('assert');
 var runApplication = require('./helpers/application-process').runApplication;
+var requestApp = require('./helpers/request-app');
+
+var productionAuth = {
+  SBI_LOCAL_ONLY: 'false',
+  SBI_AUTH_PASSWORD: 'production-password',
+  SBI_JWT_SECRET: 'production-jwt-secret-that-is-long-enough'
+};
+Object.assign(process.env, productionAuth, { SBI_TRUSTED_PROXY_IPS: '2001:db8::10, 192.0.2.10' });
 
 var app = require('../app');
 
@@ -86,11 +94,50 @@ acceptedStartup({
   SBI_LOCAL_ONLY: 'true'
 }, '127.0.0.1');
 
-acceptedStartup({
-  NODE_ENV: 'production',
-  SBI_LOCAL_ONLY: 'false',
-  SBI_AUTH_PASSWORD: 'production-password',
-  SBI_JWT_SECRET: 'production-jwt-secret-that-is-long-enough'
-}, '0.0.0.0');
+acceptedStartup(Object.assign({ NODE_ENV: 'production', SBI_TRUSTED_PROXY_IPS: '2001:db8::10' }, productionAuth), '0.0.0.0');
 
-console.log('auth tests passed');
+['true', '2001:db8::/64', 'proxy.local', '2001:db8::10,'].forEach(function (invalidProxy) {
+  var startup = productionStartup(Object.assign({}, productionAuth, { SBI_TRUSTED_PROXY_IPS: invalidProxy }));
+  assert.notStrictEqual(startup.status, 0);
+  assert.match(startup.stderr, /SBI_TRUSTED_PROXY_IPS must contain/);
+});
+
+async function verifyProxyCookies() {
+  var cases = [
+    { address: '2001:db8::11', protocol: 'https', secure: false },
+    { address: '2001:db8::10', protocol: 'https', secure: true },
+    { address: '::ffff:192.0.2.10', protocol: 'https', secure: true },
+    { address: '2001:db8::10', protocol: 'http', secure: false },
+    { address: '192.0.2.11', protocol: 'http', secure: false }
+  ];
+  for (var scenario of cases) {
+    var forwarded = { 'X-Forwarded-Proto': scenario.protocol, 'X-Forwarded-For': '2001:db8::10' };
+    var login = await requestApp(app.app, '/login', {
+      method: 'POST',
+      remoteAddress: scenario.address,
+      headers: Object.assign({ 'Content-Type': 'application/x-www-form-urlencoded' }, forwarded),
+      body: 'password=production-password'
+    });
+    assert.strictEqual(login.status, 302);
+    assert.strictEqual(login.headers.location, '/summary');
+    var cookie = login.headers['set-cookie'][0];
+    assert.match(cookie, /; HttpOnly; SameSite=Lax/);
+    assert.strictEqual(cookie.includes('; Secure'), scenario.secure, scenario.address + ' via ' + scenario.protocol);
+
+    var logout = await requestApp(app.app, '/logout', {
+      method: 'POST',
+      remoteAddress: scenario.address,
+      headers: Object.assign({ Cookie: cookie.split(';')[0] }, forwarded)
+    });
+    assert.strictEqual(logout.status, 302);
+    assert.match(logout.headers['set-cookie'][0], /Max-Age=0/);
+    assert.strictEqual(logout.headers['set-cookie'][0].includes('; Secure'), scenario.secure);
+  }
+}
+
+verifyProxyCookies().then(function () {
+  console.log('auth tests passed');
+}).catch(function (err) {
+  console.error(err);
+  process.exitCode = 1;
+});

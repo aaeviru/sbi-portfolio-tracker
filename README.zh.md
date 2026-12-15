@@ -154,6 +154,12 @@ npm start
 
 本地专用模式只绑定 `127.0.0.1`；未提供密码时使用 `admin`，JWT 使用独立的开发专用密钥。面向互联网的部署绝不能启用 `SBI_LOCAL_ONLY`。
 
+### 通过反向代理使用 HTTPS
+
+在应用环境中设置 `SBI_TRUSTED_PROXY_IPS`，填入 Node.js 实际看到的代理连接来源 IP。支持 IPv4 和 IPv6，多个地址用逗号分隔。配置格式示例为 `SBI_TRUSTED_PROXY_IPS=2001:db8::10`。留空时，Express 按直连处理请求。
+
+在可信代理上，用已验证的连接信息覆盖客户端传入的 `X-Forwarded-Proto`、`X-Forwarded-Host` 和 `X-Forwarded-For`。浏览器侧连接使用 HTTPS 时，把 `X-Forwarded-Proto` 设置为 `https`。登录和退出响应会带上 `Secure` Cookie 属性。如果应用看到的内网直连来源与可信代理地址不同，内网 HTTP 仍可使用。
+
 ## OpenAI 设置（可选）
 
 Daily Report 页面即使没有 API key 也可以使用：它会生成可复制到 ChatGPT 的 prompt。如果希望在应用内直接生成并保存报告，请设置：
