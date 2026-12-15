@@ -4,6 +4,7 @@ var duplexPair = require('node:stream').duplexPair;
 function requestApp(app, path, options = {}) {
   return new Promise(function (resolve, reject) {
     var [clientSocket, serverSocket] = duplexPair();
+    serverSocket.remoteAddress = options.remoteAddress || '127.0.0.1';
     var server = http.createServer(app);
     var headers = Object.assign({ Connection: 'close' }, options.headers);
     if (options.body !== undefined) {

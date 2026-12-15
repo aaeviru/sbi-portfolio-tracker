@@ -23,7 +23,7 @@ var stockSplitStore = require('./lib/stockSplitStore');
 var stockSplits = require('./lib/stockSplits');
 var stockSplitActions = require('./lib/stockSplitActions');
 var generateDailyReport = require('./lib/openaiReport').generateDailyReport;
-var loadAuthConfig = require('./lib/authConfig').loadAuthConfig;
+var authConfiguration = require('./lib/authConfig');
 var buildChatGptReportPrompt = require('./lib/openaiReport').buildChatGptReportPrompt;
 var buildChineseChatGptReportPrompt = require('./lib/openaiReport').buildChineseChatGptReportPrompt;
 var buildJapaneseChatGptReportPrompt = require('./lib/openaiReport').buildJapaneseChatGptReportPrompt;
@@ -49,6 +49,7 @@ var priceRefreshJob = {
   results: []
 };
 app.set('view engine', 'ejs');
+app.set('trust proxy', authConfiguration.loadTrustedProxyIps(process.env.SBI_TRUSTED_PROXY_IPS));
 app.locals.appVersion = APP_VERSION;
 app.use(express.static('public'));
 const bodyParser = require('body-parser')
@@ -63,7 +64,7 @@ app.use(bodyParser.json())
 
 function getAuthConfig() {
   if (!authConfig) {
-    authConfig = loadAuthConfig(process.env);
+    authConfig = authConfiguration.loadAuthConfig(process.env);
   }
   return authConfig;
 }
@@ -149,6 +150,16 @@ function makeAuthToken() {
   }, getAuthConfig().jwtSecret);
 }
 
+function setAuthCookie(req, res, token, maxAge) {
+  var cookie = AUTH_COOKIE_NAME + '=' + encodeURIComponent(token) +
+    '; Max-Age=' + maxAge +
+    '; Path=/' +
+    '; HttpOnly' +
+    '; SameSite=Lax' +
+    (req.secure ? '; Secure' : '');
+  res.setHeader('Set-Cookie', cookie);
+}
+
 function normalizeNextPath(value) {
   value = String(value || '/summary');
   if (value.charAt(0) != '/' || value.indexOf('//') === 0) {
@@ -200,19 +211,12 @@ app.post('/login', function (req, res) {
     return;
   }
 
-  var secure = req.secure || req.headers['x-forwarded-proto'] == 'https';
-  var cookie = AUTH_COOKIE_NAME + '=' + encodeURIComponent(makeAuthToken()) +
-    '; Max-Age=' + JWT_MAX_AGE_SECONDS +
-    '; Path=/' +
-    '; HttpOnly' +
-    '; SameSite=Lax' +
-    (secure ? '; Secure' : '');
-  res.setHeader('Set-Cookie', cookie);
+  setAuthCookie(req, res, makeAuthToken(), JWT_MAX_AGE_SECONDS);
   res.redirect(nextPath);
 });
 
 app.post('/logout', function (req, res) {
-  res.setHeader('Set-Cookie', AUTH_COOKIE_NAME + '=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax');
+  setAuthCookie(req, res, '', 0);
   res.redirect('/login');
 });
 
