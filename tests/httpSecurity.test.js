@@ -35,6 +35,19 @@ function upload(type, cookie, token, fixture) {
   });
 }
 
+function storedAssets() {
+  return new Promise(function (resolve, reject) {
+    require('../lib/db').withDb(function (err, db, close) {
+      if (err) return reject(err);
+      db.collection('assets').find().toArray(function (err, docs) {
+        close();
+        if (err) return reject(err);
+        resolve(docs);
+      });
+    });
+  });
+}
+
 async function verifyForms() {
   var anonymous = await requestApp(app, '/summary?date=2026-02-03');
   assert.strictEqual(anonymous.headers.location, '/login?next=%2Fsummary%3Fdate%3D2026-02-03');
@@ -78,11 +91,23 @@ async function verifyForms() {
     assert.match(result.body, /Imported \d+ rows/);
     assert.strictEqual(formToken(result), token);
   }
-  for (var route of ['/summary', '/prices', '/daily-report']) {
+  assert.deepStrictEqual(await storedAssets(), []);
+  for (var route of ['/summary', '/prices', '/daily-report', '/trade-chart', '/history', '/history/year/2026']) {
     var rendered = await requestApp(app, route, options);
     assert.strictEqual(rendered.status, 200, route);
     assert.strictEqual(formToken(rendered), token);
+    assert.deepStrictEqual(await storedAssets(), [], route + ' must not create assets');
   }
+  var mapping = await postForm(app, '/assets/mapping', cookie, {
+    _csrf: token, symbol: 'AAPL', priceSourceUrl: 'https://example.org/quote'
+  });
+  assert.strictEqual(mapping.status, 302);
+  var saved = await storedAssets();
+  assert.strictEqual(saved.length, 1);
+  assert.strictEqual(saved[0].priceSourceUrl, 'https://example.org/quote');
+  var head = await requestApp(app, '/summary', { method: 'HEAD', headers: options.headers });
+  assert.strictEqual(head.status, 200);
+  assert.deepStrictEqual(await storedAssets(), saved);
 }
 
 async function verifyLimits() {

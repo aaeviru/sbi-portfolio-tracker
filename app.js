@@ -20,7 +20,7 @@ var dateDomains = require('./lib/dateDomains');
 var marketCalendars = require('./lib/marketCalendars');
 var historyCoverage = require('./lib/historyCoverage');
 var stockSplitScan = require('./lib/stockSplitScan');
-var stockSplitStore = require('./lib/stockSplitStore');
+var { loadSummaryAssets, syncAssetsFromSummary } = require('./lib/summaryAssets');
 var stockSplits = require('./lib/stockSplits');
 var stockSplitActions = require('./lib/stockSplitActions');
 var generateDailyReport = require('./lib/openaiReport').generateDailyReport;
@@ -1428,69 +1428,6 @@ function findRemainingLotStartDatesBySymbol(transactions) {
   });
 
   return startDatesBySymbol;
-}
-
-function summaryRowsToAssetUpdates(rows) {
-  return rows.map(function (row) {
-    return {
-      updateOne: {
-        filter: { symbol: row.symbol },
-        update: {
-          $set: {
-            symbol: row.symbol,
-            assetType: row.assetType,
-            assetSubType: row.assetSubType || '',
-            code: row.code,
-            name: row.name
-          },
-          $setOnInsert: {
-            priceSource: row.assetSubType == 'MMF' ? 'IMPORTED' : row.assetType == 'STOCK' || row.assetType == 'US_STOCK' || row.assetType == 'GOLD' ? 'YAHOO_CHART' : 'MAPPED_URL',
-            priceSourceUrl: '',
-            latestPrice: null,
-            latestPriceDate: '',
-            latestPriceFetchedAt: '',
-            priceFetchStatus: '',
-            priceFetchError: '',
-            priceHistoryFetchedAt: '',
-            priceHistoryFetchStatus: '',
-            priceHistoryFetchError: '',
-            priceHistoryLatestDate: ''
-          }
-        },
-        upsert: true
-      }
-    };
-  });
-}
-
-function syncAssetsFromSummary(db, rows, callback) {
-  var updates = summaryRowsToAssetUpdates(rows);
-  if (updates.length === 0) {
-    callback(null);
-    return;
-  }
-
-  db.collection('assets').bulkWrite(updates, { ordered: false }, callback);
-}
-
-function findAssetsBySymbols(db, symbols, callback) {
-  if (symbols.length === 0) {
-    callback(null, {});
-    return;
-  }
-
-  db.collection('assets').find({ symbol: { $in: symbols } }).toArray(function (err, docs) {
-    if (err) {
-      callback(err);
-      return;
-    }
-
-    var assetsBySymbol = {};
-    docs.forEach(function (doc) {
-      assetsBySymbol[doc.symbol] = doc;
-    });
-    stockSplitStore.attachConfirmedStockSplits(db, assetsBySymbol, callback);
-  });
 }
 
 function upsertFxRate(db, rate, callback) {
@@ -3728,7 +3665,7 @@ function startPriceRefreshJob(targetSymbol) {
               return;
             }
 
-            findAssetsBySymbols(db, summaryRows.map(function (row) { return row.symbol; }), function (assetErr, assetsBySymbol) {
+            loadSummaryAssets(db, summaryRows, function (assetErr, assetsBySymbol) {
               if (assetErr) {
                 fail(assetErr);
                 return;
@@ -4058,36 +3995,28 @@ app.get('/trade-chart', function (req, res) {
         }
 
         var summaryRows = buildPortfolioSummary(docsWithGold);
-        syncAssetsFromSummary(db, summaryRows, function (syncErr) {
-          if (syncErr) {
+        loadSummaryAssets(db, summaryRows, function (assetErr, assetsBySymbol) {
+          if (assetErr) {
             close();
-            res.status(500).send(syncErr.message);
+            res.status(500).send(assetErr.message);
             return;
           }
 
-          findAssetsBySymbols(db, summaryRows.map(function (row) { return row.symbol; }), function (assetErr, assetsBySymbol) {
-            if (assetErr) {
-              close();
-              res.status(500).send(assetErr.message);
+          db.collection('priceHistory').find({ symbol: { $in: symbols } }).toArray(function (historyErr, historyRows) {
+            close();
+            if (historyErr) {
+              res.status(500).send(historyErr.message);
               return;
             }
 
-            db.collection('priceHistory').find({ symbol: { $in: symbols } }).toArray(function (historyErr, historyRows) {
-              close();
-              if (historyErr) {
-                res.status(500).send(historyErr.message);
-                return;
-              }
-
-              var reportDate = getReportDate();
-              var summaryReport = buildPortfolioSummaryReport(docsWithGold, assetsBySymbol, mapPriceHistoryBySymbol(historyRows), reportDate);
-              sortTradeChartAssetsBySummaryRows(assets, summaryReport.rows);
-              attachPriceHistoryToTradeChartData(assets, historyRows, assetsBySymbol, reportDate);
-              res.render('trade-chart.ejs', {
-                assets: assets,
-                reportDate: reportDate,
-                chartDataJson: JSON.stringify(assets).replace(/</g, '\\u003c')
-              });
+            var reportDate = getReportDate();
+            var summaryReport = buildPortfolioSummaryReport(docsWithGold, assetsBySymbol, mapPriceHistoryBySymbol(historyRows), reportDate);
+            sortTradeChartAssetsBySummaryRows(assets, summaryReport.rows);
+            attachPriceHistoryToTradeChartData(assets, historyRows, assetsBySymbol, reportDate);
+            res.render('trade-chart.ejs', {
+              assets: assets,
+              reportDate: reportDate,
+              chartDataJson: JSON.stringify(assets).replace(/</g, '\\u003c')
             });
           });
         });
@@ -4359,44 +4288,37 @@ app.get('/prices', function (req, res) {
         }
         var docs = addGoldTransaction(transactionDocs, goldHolding);
         var summaryRows = buildPortfolioSummary(docs);
-        syncAssetsFromSummary(db, summaryRows, function (syncErr) {
-          if (syncErr) {
+        var symbols = summaryRows.map(function (row) { return row.symbol; });
+        loadSummaryAssets(db, summaryRows, function (assetErr, assetsBySymbol) {
+          if (assetErr) {
             close();
-            res.status(500).send(syncErr.message);
+            res.status(500).send(assetErr.message);
             return;
           }
-          var symbols = summaryRows.map(function (row) { return row.symbol; });
-          findAssetsBySymbols(db, symbols, function (assetErr, assetsBySymbol) {
-            if (assetErr) {
+          db.collection('priceHistory').find({ symbol: { $in: symbols } }).toArray(function (historyErr, historyRows) {
+            if (historyErr) {
               close();
-              res.status(500).send(assetErr.message);
+              res.status(500).send(historyErr.message);
               return;
             }
-            db.collection('priceHistory').find({ symbol: { $in: symbols } }).toArray(function (historyErr, historyRows) {
-              if (historyErr) {
-                close();
-                res.status(500).send(historyErr.message);
-                return;
-              }
-              db.collection('priceHistoryCoverage').find({ symbol: { $in: symbols } }).toArray(function (coverageErr, coverageRows) {
-                if (coverageErr) { close(); res.status(500).send(coverageErr.message); return; }
-                db.collection('stockSplits').find().toArray(function (splitErr, splitRows) {
-                  if (splitErr) { close(); res.status(500).send(splitErr.message); return; }
-                  db.collection('stockSplitScans').find().toArray(function (scanErr, scanRows) {
-                    close();
-                    if (scanErr) { res.status(500).send(scanErr.message); return; }
-                    var pending = splitRows.filter(function (row) { return row.status == 'PENDING'; }).map(function (row) {
-                      return Object.assign({}, row, { preview: stockSplitActions.previewCandidate(docs, assetsBySymbol[row.symbol], row, getReportDate(), historyRows) });
-                    });
-                    res.render('prices.ejs', {
-                      rows: buildPriceUpdateRows(buildPortfolioSummary(docs, assetsBySymbol), assetsBySymbol, historyRows, coverageRows, docs),
-                      reportDate: getReportDate(),
-                      refreshStatus: getPriceRefreshStatus(),
-                      stockSplitCandidates: pending,
-                      confirmedSplits: splitRows.filter(function (row) { return row.status == 'CONFIRMED' && row.operation != 'REMOVE'; }),
-                      splitScanAlerts: scanRows.filter(function (row) { return row.status == 'FAILED' || row.warning; }),
-                      message: req.query.message || ''
-                    });
+            db.collection('priceHistoryCoverage').find({ symbol: { $in: symbols } }).toArray(function (coverageErr, coverageRows) {
+              if (coverageErr) { close(); res.status(500).send(coverageErr.message); return; }
+              db.collection('stockSplits').find().toArray(function (splitErr, splitRows) {
+                if (splitErr) { close(); res.status(500).send(splitErr.message); return; }
+                db.collection('stockSplitScans').find().toArray(function (scanErr, scanRows) {
+                  close();
+                  if (scanErr) { res.status(500).send(scanErr.message); return; }
+                  var pending = splitRows.filter(function (row) { return row.status == 'PENDING'; }).map(function (row) {
+                    return Object.assign({}, row, { preview: stockSplitActions.previewCandidate(docs, assetsBySymbol[row.symbol], row, getReportDate(), historyRows) });
+                  });
+                  res.render('prices.ejs', {
+                    rows: buildPriceUpdateRows(buildPortfolioSummary(docs, assetsBySymbol), assetsBySymbol, historyRows, coverageRows, docs),
+                    reportDate: getReportDate(),
+                    refreshStatus: getPriceRefreshStatus(),
+                    stockSplitCandidates: pending,
+                    confirmedSplits: splitRows.filter(function (row) { return row.status == 'CONFIRMED' && row.operation != 'REMOVE'; }),
+                    splitScanAlerts: scanRows.filter(function (row) { return row.status == 'FAILED' || row.warning; }),
+                    message: req.query.message || ''
                   });
                 });
               });
@@ -4478,47 +4400,39 @@ app.get('/summary', function (req, res) {
 
         var docs = addGoldTransaction(transactionDocs, goldHolding);
         var summaryRows = buildPortfolioSummary(docs);
-        syncAssetsFromSummary(db, summaryRows, function (syncErr) {
-          if (syncErr) {
+        loadSummaryAssets(db, summaryRows, function (assetErr, assetsBySymbol) {
+          if (assetErr) {
             close();
-            res.status(500).send(syncErr.message);
+            res.status(500).send(assetErr.message);
             return;
           }
 
-          findAssetsBySymbols(db, summaryRows.map(function (row) { return row.symbol; }), function (assetErr, assetsBySymbol) {
-            if (assetErr) {
+          var symbols = summaryRows.map(function (row) { return row.symbol; });
+          db.collection('priceHistory').find({ symbol: { $in: symbols } }).toArray(function (historyErr, priceHistoryRows) {
+            if (historyErr) {
               close();
-              res.status(500).send(assetErr.message);
+              res.status(500).send(historyErr.message);
               return;
             }
 
-            var symbols = summaryRows.map(function (row) { return row.symbol; });
-            db.collection('priceHistory').find({ symbol: { $in: symbols } }).toArray(function (historyErr, priceHistoryRows) {
-              if (historyErr) {
-                close();
-                res.status(500).send(historyErr.message);
+            var report = buildPortfolioSummaryReport(docs, assetsBySymbol, mapPriceHistoryBySymbol(priceHistoryRows));
+            findAllFxTrades(db, function (fxErr, fxTrades) {
+              close();
+              if (fxErr) {
+                res.status(500).send(fxErr.message);
                 return;
               }
 
-              var report = buildPortfolioSummaryReport(docs, assetsBySymbol, mapPriceHistoryBySymbol(priceHistoryRows));
-              findAllFxTrades(db, function (fxErr, fxTrades) {
-                close();
-                if (fxErr) {
-                  res.status(500).send(fxErr.message);
-                  return;
-                }
-
-                var fxSummary = buildFxSummary(fxTrades);
-                res.render('summary.ejs', {
-                  listitem: report.rows,
-                  totals: report.totals,
-                  fxSummary: fxSummary,
-                  combinedTotals: buildCombinedSummaryTotals(report.totals, fxSummary.totals),
-                  goldHolding: goldHolding,
-                  reportDate: getReportDate(),
-                  refreshStatus: getPriceRefreshStatus(),
-                  message: req.query.message || ''
-                });
+              var fxSummary = buildFxSummary(fxTrades);
+              res.render('summary.ejs', {
+                listitem: report.rows,
+                totals: report.totals,
+                fxSummary: fxSummary,
+                combinedTotals: buildCombinedSummaryTotals(report.totals, fxSummary.totals),
+                goldHolding: goldHolding,
+                reportDate: getReportDate(),
+                refreshStatus: getPriceRefreshStatus(),
+                message: req.query.message || ''
               });
             });
           });
@@ -4551,49 +4465,41 @@ app.get('/history', function (req, res) {
 
         var docs = addGoldTransaction(transactionDocs, goldHolding);
         var summaryRows = buildPortfolioSummary(docs);
-        syncAssetsFromSummary(db, summaryRows, function (syncErr) {
-          if (syncErr) {
+        loadSummaryAssets(db, summaryRows, function (assetErr, assetsBySymbol) {
+          if (assetErr) {
             close();
-            res.status(500).send(syncErr.message);
+            res.status(500).send(assetErr.message);
             return;
           }
 
-          findAssetsBySymbols(db, summaryRows.map(function (row) { return row.symbol; }), function (assetErr, assetsBySymbol) {
-            if (assetErr) {
+          var symbols = summaryRows.map(function (row) { return row.symbol; });
+          db.collection('priceHistory').find({ symbol: { $in: symbols } }).toArray(function (historyErr, priceHistoryRows) {
+            if (historyErr) {
               close();
-              res.status(500).send(assetErr.message);
+              res.status(500).send(historyErr.message);
               return;
             }
 
-            var symbols = summaryRows.map(function (row) { return row.symbol; });
-            db.collection('priceHistory').find({ symbol: { $in: symbols } }).toArray(function (historyErr, priceHistoryRows) {
-              if (historyErr) {
-                close();
-                res.status(500).send(historyErr.message);
+            findAllFxTrades(db, function (fxErr, fxTrades) {
+              close();
+              if (fxErr) {
+                res.status(500).send(fxErr.message);
                 return;
               }
 
-              findAllFxTrades(db, function (fxErr, fxTrades) {
-                close();
-                if (fxErr) {
-                  res.status(500).send(fxErr.message);
-                  return;
-                }
-
-                var today = getLocalIsoDate();
-                var currentReport = buildPortfolioSummaryReport(docs, assetsBySymbol, mapPriceHistoryBySymbol(priceHistoryRows));
-                var currentFxSummary = buildFxSummary(fxTrades);
-                res.render('history.ejs', {
-                  history: buildCombinedSummaryHistory({
-                    transactions: docs,
-                    fxTrades: fxTrades,
-                    assetsBySymbol: assetsBySymbol,
-                    priceHistoryBySymbol: mapPriceHistoryBySymbol(priceHistoryRows),
-                    today: today
-                  }),
-                  currentCombinedTotals: buildCombinedSummaryTotals(currentReport.totals, currentFxSummary.totals),
+              var today = getLocalIsoDate();
+              var currentReport = buildPortfolioSummaryReport(docs, assetsBySymbol, mapPriceHistoryBySymbol(priceHistoryRows));
+              var currentFxSummary = buildFxSummary(fxTrades);
+              res.render('history.ejs', {
+                history: buildCombinedSummaryHistory({
+                  transactions: docs,
+                  fxTrades: fxTrades,
+                  assetsBySymbol: assetsBySymbol,
+                  priceHistoryBySymbol: mapPriceHistoryBySymbol(priceHistoryRows),
                   today: today
-                });
+                }),
+                currentCombinedTotals: buildCombinedSummaryTotals(currentReport.totals, currentFxSummary.totals),
+                today: today
               });
             });
           });
@@ -4629,53 +4535,45 @@ app.get('/history/:type/:key', function (req, res) {
 
         var docs = addGoldTransaction(transactionDocs, goldHolding);
         var summaryRows = buildPortfolioSummary(docs);
-        syncAssetsFromSummary(db, summaryRows, function (syncErr) {
-          if (syncErr) {
+        loadSummaryAssets(db, summaryRows, function (assetErr, assetsBySymbol) {
+          if (assetErr) {
             close();
-            res.status(500).send(syncErr.message);
+            res.status(500).send(assetErr.message);
             return;
           }
 
-          findAssetsBySymbols(db, summaryRows.map(function (row) { return row.symbol; }), function (assetErr, assetsBySymbol) {
-            if (assetErr) {
+          var symbols = summaryRows.map(function (row) { return row.symbol; });
+          db.collection('priceHistory').find({ symbol: { $in: symbols } }).toArray(function (historyErr, priceHistoryRows) {
+            if (historyErr) {
               close();
-              res.status(500).send(assetErr.message);
+              res.status(500).send(historyErr.message);
               return;
             }
 
-            var symbols = summaryRows.map(function (row) { return row.symbol; });
-            db.collection('priceHistory').find({ symbol: { $in: symbols } }).toArray(function (historyErr, priceHistoryRows) {
-              if (historyErr) {
-                close();
-                res.status(500).send(historyErr.message);
+            findAllFxTrades(db, function (fxErr, fxTrades) {
+              close();
+              if (fxErr) {
+                res.status(500).send(fxErr.message);
                 return;
               }
 
-              findAllFxTrades(db, function (fxErr, fxTrades) {
-                close();
-                if (fxErr) {
-                  res.status(500).send(fxErr.message);
-                  return;
-                }
+              var detail = buildCombinedSummaryPeriodDetail({
+                type: type,
+                key: key,
+                transactions: docs,
+                fxTrades: fxTrades,
+                assetsBySymbol: assetsBySymbol,
+                priceHistoryBySymbol: mapPriceHistoryBySymbol(priceHistoryRows),
+                today: getLocalIsoDate()
+              });
 
-                var detail = buildCombinedSummaryPeriodDetail({
-                  type: type,
-                  key: key,
-                  transactions: docs,
-                  fxTrades: fxTrades,
-                  assetsBySymbol: assetsBySymbol,
-                  priceHistoryBySymbol: mapPriceHistoryBySymbol(priceHistoryRows),
-                  today: getLocalIsoDate()
-                });
+              if (!detail) {
+                res.status(404).send('History period was not found.');
+                return;
+              }
 
-                if (!detail) {
-                  res.status(404).send('History period was not found.');
-                  return;
-                }
-
-                res.render('history-detail.ejs', {
-                  detail: detail
-                });
+              res.render('history-detail.ejs', {
+                detail: detail
               });
             });
           });
