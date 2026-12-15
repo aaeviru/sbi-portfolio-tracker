@@ -175,6 +175,78 @@ async function verifyHeaders() {
   }
 }
 
+async function verifyNetworkPage() {
+  var guest = await requestApp(app.app, '/network');
+  assert.strictEqual(guest.status, 302);
+  assert.strictEqual(guest.headers.location, '/login?next=%2Fnetwork');
+  var login = await forms.login(app.app, productionAuth.SBI_AUTH_PASSWORD);
+  var cookie = login.headers['set-cookie'][0].split(';')[0];
+  var menu = await requestApp(app.app, '/import', { headers: { Cookie: cookie } });
+  assert.match(menu.body, /href="\/network"/);
+
+  async function visit(peer, forwarded) {
+    var page = await requestApp(app.app, '/network', {
+      remoteAddress: peer,
+      headers: Object.assign({
+        Cookie: cookie + '; extra=private-marker',
+        Authorization: 'Bearer private-marker'
+      }, forwarded)
+    });
+    assert.strictEqual(page.status, 200);
+    assert.strictEqual(page.headers['cache-control'], 'no-store');
+    assert.strictEqual(page.headers['set-cookie'], undefined);
+    assert.ok(!page.body.includes(cookie.split('=')[1]));
+    assert.ok(!page.body.includes(productionAuth.SBI_JWT_SECRET));
+    assert.doesNotMatch(page.body, /private-marker/);
+    assert.strictEqual(forms.formToken(page), forms.formToken(menu));
+    return page;
+  }
+  function expectRow(page, label, value) {
+    assert.ok(page.body.includes('<dt>' + label + '</dt><dd>' + value + '</dd>'), label + ' expected ' + value);
+  }
+
+  var forwarding = {
+    'X-Forwarded-Host': productionAuth.SBI_HSTS_HOST,
+    'X-Forwarded-Proto': 'https',
+    'X-Forwarded-For': '2001:db8:1::42'
+  };
+  var trusted = await visit('2001:db8::10', forwarding);
+  expectRow(trusted, 'TCP peer', '2001:db8::10');
+  expectRow(trusted, 'Client IP', '2001:db8:1::42');
+  expectRow(trusted, 'Trusted proxy', 'Yes');
+  expectRow(trusted, 'X-Forwarded-Proto', 'HTTPS');
+  expectRow(trusted, 'Express protocol', 'HTTPS');
+  expectRow(trusted, 'Secure on new cookies', 'Yes');
+  expectRow(trusted, 'HSTS on this response', 'Sent');
+  assert.ok(trusted.headers['strict-transport-security']);
+  assert.ok(!trusted.body.includes('192.0.2.10'));
+
+  var ignored = await visit('2001:db8::11', forwarding);
+  expectRow(ignored, 'Client IP', '2001:db8::11');
+  expectRow(ignored, 'Trusted proxy', 'No');
+  expectRow(ignored, 'X-Forwarded-Proto', 'HTTPS (ignored)');
+  expectRow(ignored, 'Express protocol', 'HTTP');
+  expectRow(ignored, 'Secure on new cookies', 'No');
+  expectRow(ignored, 'HSTS on this response', 'Not sent');
+  assert.ok(!ignored.body.includes('2001:db8:1::42'));
+
+  var lan = await visit('192.0.2.50');
+  expectRow(lan, 'X-Forwarded-Proto', 'Absent');
+  expectRow(lan, 'Express protocol', 'HTTP');
+  var mapped = await visit('::ffff:192.0.2.10', { 'X-Forwarded-Proto': 'https' });
+  expectRow(mapped, 'Trusted proxy', 'Yes');
+  expectRow(mapped, 'Secure on new cookies', 'Yes');
+  expectRow(mapped, 'HSTS on this response', 'Not sent');
+  var multiple = await visit('2001:db8::10', { 'X-Forwarded-Proto': 'https, http' });
+  expectRow(multiple, 'X-Forwarded-Proto', 'Multiple values');
+  expectRow(multiple, 'Express protocol', 'HTTPS');
+  var malformed = await visit('2001:db8::10', {
+    'X-Forwarded-For': 'private-marker', 'X-Forwarded-Proto': '<private-marker>'
+  });
+  expectRow(malformed, 'Client IP', 'Invalid');
+  expectRow(malformed, 'Express protocol', 'Invalid');
+}
+
 async function verifyProxyCookies() {
   var cases = [
     { address: '2001:db8::11', protocol: 'https', secure: false },
@@ -205,7 +277,7 @@ async function verifyProxyCookies() {
   }
 }
 
-verifyHeaders().then(verifyProxyCookies).then(function () {
+verifyHeaders().then(verifyNetworkPage).then(verifyProxyCookies).then(function () {
   console.log('auth tests passed');
 }).catch(function (err) {
   console.error(err);
