@@ -3,6 +3,8 @@ var runApplication = require('./helpers/application-process').runApplication;
 var requestApp = require('./helpers/request-app');
 
 var productionAuth = {
+  NODE_ENV: 'production',
+  SBI_HSTS_HOST: 'portfolio.example.org',
   SBI_LOCAL_ONLY: 'false',
   SBI_AUTH_PASSWORD: 'production-password',
   SBI_JWT_SECRET: 'production-jwt-secret-that-is-long-enough'
@@ -102,6 +104,76 @@ acceptedStartup(Object.assign({ NODE_ENV: 'production', SBI_TRUSTED_PROXY_IPS: '
   assert.match(startup.stderr, /SBI_TRUSTED_PROXY_IPS must contain/);
 });
 
+async function verifyHeaders() {
+  var proxy = '2001:db8::10';
+  var host = productionAuth.SBI_HSTS_HOST;
+  function visit(path, address, proto, hostname) {
+    return requestApp(app.app, path, {
+      remoteAddress: address,
+      headers: { 'X-Forwarded-Host': hostname, 'X-Forwarded-Proto': proto }
+    });
+  }
+
+  var login = await visit('/login', proxy, 'https', host);
+  var css = await visit('/menu.css', proxy, 'https', host);
+  var redirect = await visit('/summary', proxy, 'https', host);
+  assert.strictEqual(login.status, 200);
+  assert.strictEqual(css.status, 200);
+  assert.strictEqual(redirect.status, 302);
+  for (var response of [login, css, redirect]) {
+    var headers = response.headers;
+    assert.strictEqual(headers['x-powered-by'], undefined);
+    assert.strictEqual(headers['x-content-type-options'], 'nosniff');
+    assert.strictEqual(headers['x-frame-options'], 'DENY');
+    assert.strictEqual(headers['referrer-policy'], 'no-referrer');
+    assert.strictEqual(headers['strict-transport-security'], 'max-age=86400');
+    assert.match(headers['content-security-policy'], /frame-ancestors 'none'/);
+  }
+
+  var cookie = 'sbi_auth=' + app.signJwt({ sub: 'tester', exp: now + 60 }, productionAuth.SBI_JWT_SECRET);
+  var imported = await requestApp(app.app, '/import', { headers: { Cookie: cookie } });
+  assert.strictEqual(imported.status, 200);
+  var csp = imported.headers['content-security-policy'];
+  var nonce = csp.match(/script-src 'nonce-([^']+)'/)[1];
+  assert.match(csp, /form-action 'self'/);
+  assert.ok(csp.includes("style-src 'self' 'nonce-" + nonce + "'"));
+  assert.doesNotMatch(csp, /unsafe-inline/);
+  assert.ok(imported.body.includes('<script nonce="' + nonce + '"'));
+  assert.ok(imported.body.includes('<style nonce="' + nonce + '"'));
+  assert.ok(!login.headers['content-security-policy'].includes(nonce));
+  assert.strictEqual(imported.headers['cache-control'], 'no-store');
+
+  for (var request of [
+    visit('/login', proxy, 'http', host),
+    visit('/login', proxy, 'https', 'lan.example.org'),
+    visit('/login', '2001:db8::11', 'https', host)
+  ]) {
+    assert.strictEqual((await request).headers['strict-transport-security'], undefined);
+  }
+  for (var overrides of [
+    { NODE_ENV: 'development' }, { SBI_LOCAL_ONLY: 'true' },
+    { SBI_HSTS_HOST: '' }, { SBI_HSTS_HOST: '*.example.org' }
+  ]) {
+    var server = require('express')();
+    server.set('trust proxy', [proxy]);
+    server.use(require('../lib/securityHeaders')(Object.assign({}, productionAuth, overrides)));
+    server.get('/', function (req, res) { res.sendStatus(200); });
+    var disabled = await requestApp(server, '/', {
+      remoteAddress: proxy, headers: { Host: host, 'X-Forwarded-Proto': 'https' }
+    });
+    assert.strictEqual(disabled.status, 200);
+    assert.strictEqual(disabled.headers['strict-transport-security'], undefined);
+  }
+
+  for (var path of ['/data/sbi-portfolio-tracker.sqlite', '/snapshot.sqlite', '/snapshot', '/download']) {
+    var guest = await requestApp(app.app, path);
+    assert.strictEqual(guest.status, 302);
+    assert.match(guest.headers.location, /^\/login\?/);
+    var user = await requestApp(app.app, path, { headers: { Cookie: cookie } });
+    assert.strictEqual(user.status, 404);
+  }
+}
+
 async function verifyProxyCookies() {
   var cases = [
     { address: '2001:db8::11', protocol: 'https', secure: false },
@@ -135,7 +207,7 @@ async function verifyProxyCookies() {
   }
 }
 
-verifyProxyCookies().then(function () {
+verifyHeaders().then(verifyProxyCookies).then(function () {
   console.log('auth tests passed');
 }).catch(function (err) {
   console.error(err);

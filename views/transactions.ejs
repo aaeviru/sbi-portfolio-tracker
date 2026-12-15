@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <link rel="stylesheet" type="text/css" href="/menu.css">
-  <script type="text/javascript">
+  <script nonce="<%= cspNonce %>" type="text/javascript">
     function navbarHighLight() {
       var now = document.getElementById("transactions");
       if (now)
@@ -11,7 +11,7 @@
     }
     window.onload = navbarHighLight;
   </script>
-  <style>
+  <style nonce="<%= cspNonce %>">
     .content {
       margin: 24px;
       font-family: sans-serif;

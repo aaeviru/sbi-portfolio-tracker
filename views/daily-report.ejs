@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <link rel="stylesheet" type="text/css" href="/menu.css">
-  <script type="text/javascript">
+  <script nonce="<%= cspNonce %>" type="text/javascript">
     function navbarHighLight() {
       var now = document.getElementById("daily-report");
       if (now)
@@ -19,6 +19,9 @@
 
     window.onload = function () {
       navbarHighLight();
+      document.querySelectorAll('[data-prompt]').forEach(function (button) {
+        button.addEventListener('click', function () { copyChatGptPrompt(button.dataset.prompt); });
+      });
       var cells = document.querySelectorAll('[data-number]');
       for (var i = 0; i < cells.length; i++) {
         cells[i].textContent = formatNumber(cells[i].getAttribute('data-number'));
@@ -39,7 +42,7 @@
       }
     }
   </script>
-  <style>
+  <style nonce="<%= cspNonce %>">
     .content {
       margin: 24px;
       font-family: sans-serif;
@@ -206,19 +209,19 @@
 
     <h3 class="prompt-heading">English</h3>
     <div class="toolbar">
-      <button type="button" onclick="copyChatGptPrompt('chatgpt-prompt')">Copy English prompt</button>
+      <button type="button" data-prompt="chatgpt-prompt">Copy English prompt</button>
     </div>
     <textarea id="chatgpt-prompt" class="prompt-box" readonly><%= chatGptPrompt %></textarea>
 
     <h3 class="prompt-heading">中文</h3>
     <div class="toolbar">
-      <button type="button" onclick="copyChatGptPrompt('chatgpt-prompt-cn')">Copy Chinese prompt</button>
+      <button type="button" data-prompt="chatgpt-prompt-cn">Copy Chinese prompt</button>
     </div>
     <textarea id="chatgpt-prompt-cn" class="prompt-box" readonly><%= chatGptPromptCn %></textarea>
 
     <h3 class="prompt-heading">日本語</h3>
     <div class="toolbar">
-      <button type="button" onclick="copyChatGptPrompt('chatgpt-prompt-ja')">Copy Japanese prompt</button>
+      <button type="button" data-prompt="chatgpt-prompt-ja">Copy Japanese prompt</button>
     </div>
     <textarea id="chatgpt-prompt-ja" class="prompt-box" readonly><%= chatGptPromptJa %></textarea>
 

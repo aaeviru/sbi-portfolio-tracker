@@ -154,6 +154,12 @@ npm start
 
 Local-only mode binds to `127.0.0.1`, uses `admin` when no password is supplied, and uses a separate development-only JWT secret. Never enable `SBI_LOCAL_ONLY` for an internet-facing deployment.
 
+### Optional HSTS
+
+Leave `SBI_HSTS_HOST` unset until you have verified the public certificate, HTTPS routing and the trusted proxy settings below. Then set it to the exact public hostname, for example `SBI_HSTS_HOST=portfolio.example.org`. Use `NODE_ENV=production` with local-only mode off. The app sends HSTS for 24 hours only on HTTPS responses for that hostname. It excludes subdomains and preload.
+
+Browsers apply HSTS to all ports on that hostname. Use a separate LAN hostname or IP address to retain direct HTTP access. Clearing the setting stops renewal. Browsers can keep the policy for up to 24 hours after the last header.
+
 ### HTTPS behind a reverse proxy
 
 Set `SBI_TRUSTED_PROXY_IPS` in the application environment to the proxy's source IP address as seen by Node.js. For example, `SBI_TRUSTED_PROXY_IPS=2001:db8::10` shows the IPv6 format. Use commas between addresses. With an empty setting, Express treats requests as direct connections.

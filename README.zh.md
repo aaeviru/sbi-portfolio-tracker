@@ -154,6 +154,12 @@ npm start
 
 本地专用模式只绑定 `127.0.0.1`；未提供密码时使用 `admin`，JWT 使用独立的开发专用密钥。面向互联网的部署绝不能启用 `SBI_LOCAL_ONLY`。
 
+### 可选的 HSTS
+
+先保持 `SBI_HSTS_HOST` 为空。验证公网证书、HTTPS 访问和下方的可信代理设置后，再填写完整的公网主机名，例如 `SBI_HSTS_HOST=portfolio.example.org`。在 `NODE_ENV=production` 且关闭本地专用模式时，应用仅对该主机的 HTTPS 响应发送有效期 24 小时的 HSTS，不包含子域名和预加载。
+
+浏览器会对该主机名的所有端口强制使用 HTTPS。要保留内网直连 HTTP，请使用不同的内网主机名或 IP 地址。清空设置后应用停止续期，浏览器仍可能从最后一次收到响应头起保留策略 24 小时。
+
 ### 通过反向代理使用 HTTPS
 
 在应用环境中设置 `SBI_TRUSTED_PROXY_IPS`，填入 Node.js 实际看到的代理连接来源 IP。支持 IPv4 和 IPv6，多个地址用逗号分隔。配置格式示例为 `SBI_TRUSTED_PROXY_IPS=2001:db8::10`。留空时，Express 按直连处理请求。
