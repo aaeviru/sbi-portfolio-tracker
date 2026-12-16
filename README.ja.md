@@ -2,6 +2,8 @@
 
 [English](README.md) | [中文](README.zh.md) | [日本語](README.ja.md)
 
+[環境変数一覧](#環境変数一覧) · [セットアップ](#セットアップ) · [Docker](#docker)
+
 SBI証券のCSVファイルを取り込み、ポートフォリオの保有状況、実現/未実現損益、価格履歴、FX取引、金の保有状況を確認するためのローカルNode.js Webアプリです。
 
 このアプリは個人分析用です。税務ソフトではなく、税務申告に関する判断や保証は行いません。
@@ -120,18 +122,30 @@ data/sbi-portfolio-tracker.sqlite
 
 ## セットアップ
 
-```powershell
-npm install
-npm start
-```
+ソースから実行する場合は、まず `npm install` を実行し、[ログイン](#ログイン)の手順で認証情報を設定してから `npm start` を実行します。既定のアクセス先は <http://localhost/> です。
 
-デフォルトではポート `80` で起動します。
+## 環境変数一覧
 
-開くURL：
+**NAS や Docker で通常起動するために必要なのは先頭の 2 項目です。** HTTPS リバースプロキシを使う場合は `SBI_TRUSTED_PROXY_IPS` も設定します。HTTPS の確認が済むまで `SBI_HSTS_HOST` は空にしてください。その他の設定は任意です。
 
-```text
-http://localhost/
-```
+| 環境変数 | 既定値 | 用途と設定方法 |
+| --- | --- | --- |
+| `SBI_AUTH_PASSWORD` | **必須** | 12 文字以上のログインパスワード。 |
+| `SBI_JWT_SECRET` | **必須** | パスワードと異なる 32 文字以上のランダムな署名鍵。変更後は再ログインが必要です。 |
+| `SBI_LOCAL_ONLY` | 無効 | ローカル開発時のみ `true` にします。`127.0.0.1` のみで待ち受け、未設定の認証情報には開発用の既定値を使います。 |
+| `HOST` | `0.0.0.0` | Node.js の待ち受けアドレス。ローカル専用モードでは無視されます。 |
+| `PORT` | `80` | アプリの待ち受けポート。Docker のポート割り当てが `8080:80` の場合、コンテナ内は `80` のままです。 |
+| `SBI_PORTFOLIO_DB_PATH` | `data/sbi-portfolio-tracker.sqlite` | SQLite ファイルのパス。Docker の既定値は `/app/data/sbi-portfolio-tracker.sqlite` です。永続化には `/app/data` をマウントします。 |
+| `SBI_TRUSTED_PROXY_IPS` | 信頼するプロキシなし | Node.js から見た接続元の IPv4 または IPv6 アドレスをカンマ区切りで指定します。プロキシ専用のアドレスだけを登録してください。 |
+| `SBI_HSTS_HOST` | 無効 | HTTPS の確認後に公開ホスト名を 1 つ指定します（例 `portfolio.example.org`）。ローカル専用モードを無効にした本番環境で、そのホストへの HTTPS 応答にのみ適用されます。 |
+| `NODE_ENV` | ソース実行時は未設定、Docker では `production` | HSTS には `production` が必要です。 |
+| `JQUANTS_API_KEY` | 未設定 | J-Quants の担当期間に不足している日本株の価格履歴を取得するために必要です。 |
+| `PRICE_HISTORY_MAX_REQUESTS` | `40` | 1 回の更新で価格履歴を取得するリクエスト数の上限。Update All では全銘柄で共有します。 |
+| `PRICE_HISTORY_MAX_DURATION_MS` | `600000`（10 分） | 1 回の更新の制限時間（ミリ秒）。時間を過ぎると次の区間の取得を見送ります。 |
+| `OPENAI_API_KEY` | 未設定 | アプリ内で日次レポートを生成する場合に必要です。プロンプトのコピーには不要です。 |
+| `OPENAI_REPORT_MODEL` | `gpt-4.1-mini` | 日次レポートの生成に使うモデル。 |
+| `OPENAI_WEB_SEARCH_TOOL` | `web_search` | 日次レポートのリクエストに使うウェブ検索ツールの種類。 |
+| `OPENAI_REPORT_TIMEOUT_MS` | `120000`（2 分） | 日次レポートの API リクエストのタイムアウト（ミリ秒）。 |
 
 ## ログイン
 
@@ -217,6 +231,8 @@ $env:PRICE_HISTORY_MAX_DURATION_MS="600000"
 この値は1回のUpdate All全体に適用されます。失敗区間と再試行時刻は保存されるため、後の実行で最初からやり直さずに続行できます。
 
 ## Docker
+
+NAS のコンテナ設定には[環境変数一覧](#環境変数一覧)の名前と値を入力します。現在のシェルから任意の変数を渡す場合は、以下のコマンドのイメージ名の前に `-e 変数名`（例 `-e SBI_TRUSTED_PROXY_IPS`）を追加してください。変更後は同じデータボリュームを使ってコンテナを再作成します。
 
 Dockerイメージはマルチステージの `node:24-alpine` ビルドを使用しています。これにより、脆弱性スキャンでよく検出されるDebianのPerlパッケージをランタイムイメージから避けます。
 

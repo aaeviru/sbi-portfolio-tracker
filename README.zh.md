@@ -2,6 +2,8 @@
 
 [English](README.md) | [中文](README.zh.md) | [日本語](README.ja.md)
 
+[环境变量速查](#环境变量速查) · [设置](#设置) · [Docker](#docker)
+
 一个本地运行的 Node.js Web 应用，用来导入 SBI 证券 CSV 文件，并查看投资组合持仓、已实现/未实现盈亏、价格历史、FX 交易和黄金持仓。
 
 本应用用于个人分析。它不是税务软件，也不提供税务申报结论。
@@ -120,18 +122,30 @@ data/sbi-portfolio-tracker.sqlite
 
 ## 设置
 
-```powershell
-npm install
-npm start
-```
+从源码运行时，先执行 `npm install`，再按[登录](#登录)中的示例设置凭据并执行 `npm start`。默认访问地址为 <http://localhost/>。
 
-默认监听端口是 `80`。
+## 环境变量速查
 
-打开：
+**NAS 和 Docker 正常启动只需填写前两项。** 使用 HTTPS 反向代理时，还要设置 `SBI_TRUSTED_PROXY_IPS`。验证 HTTPS 前，先将 `SBI_HSTS_HOST` 留空。其余变量按需设置。
 
-```text
-http://localhost/
-```
+| 环境变量 | 默认值 | 用途与填写方式 |
+| --- | --- | --- |
+| `SBI_AUTH_PASSWORD` | **必填** | 登录密码，至少 12 个字符。 |
+| `SBI_JWT_SECRET` | **必填** | 独立的随机签名密钥，至少 32 个字符，须与密码不同。更换后需重新登录。 |
+| `SBI_LOCAL_ONLY` | 关闭 | 仅本机开发时设为 `true`。此时固定监听 `127.0.0.1`，未填的凭据使用开发默认值。 |
+| `HOST` | `0.0.0.0` | Node.js 监听地址。本地专用模式下忽略此项。 |
+| `PORT` | `80` | 应用监听端口。Docker 映射 `8080:80` 时，容器内仍用 `80`。 |
+| `SBI_PORTFOLIO_DB_PATH` | `data/sbi-portfolio-tracker.sqlite` | SQLite 文件路径。Docker 内默认为 `/app/data/sbi-portfolio-tracker.sqlite`，持久化时挂载 `/app/data`。 |
+| `SBI_TRUSTED_PROXY_IPS` | 不信任任何代理 | 填写 Node.js 实际看到的代理来源 IPv4 或 IPv6 地址，多个用逗号分隔。仅填写代理独占的地址。 |
+| `SBI_HSTS_HOST` | 关闭 | 验证 HTTPS 后可填写单个公网主机名，如 `portfolio.example.org`。生产环境中关闭本地专用模式后，仅对该主机的 HTTPS 响应生效。 |
+| `NODE_ENV` | 源码运行时未设置，Docker 为 `production` | HSTS 要求值为 `production`。 |
+| `JQUANTS_API_KEY` | 未设置 | 获取分配给 J-Quants 的日本股票历史行情。缺少密钥时无法补齐这部分数据。 |
+| `PRICE_HISTORY_MAX_REQUESTS` | `40` | 每轮最多发起的历史行情区间请求数。全部更新时由所有资产共享。 |
+| `PRICE_HISTORY_MAX_DURATION_MS` | `600000`（10 分钟） | 每轮历史行情更新的时间上限，单位为毫秒。到期后停止发起新的区间请求。 |
+| `OPENAI_API_KEY` | 未设置 | 在应用内生成日报时需要。仅复制提示词时可留空。 |
+| `OPENAI_REPORT_MODEL` | `gpt-4.1-mini` | 生成日报使用的模型。 |
+| `OPENAI_WEB_SEARCH_TOOL` | `web_search` | 日报请求使用的联网搜索工具类型。 |
+| `OPENAI_REPORT_TIMEOUT_MS` | `120000`（2 分钟） | 日报 API 请求超时，单位为毫秒。 |
 
 ## 登录
 
@@ -217,6 +231,8 @@ $env:PRICE_HISTORY_MAX_DURATION_MS="600000"
 这些值限制一次 Update All 的总工作量。失败区间和下次重试时间会保存，因此以后可以继续，而不必从头开始。
 
 ## Docker
+
+在 NAS 容器设置中按[环境变量速查](#环境变量速查)填写名称和值。要传入当前终端已设置的变量，在下方命令的镜像名前加 `-e 变量名`，例如 `-e SBI_TRUSTED_PROXY_IPS`。修改环境变量后，用新配置重建容器并保留数据卷。
 
 Docker 镜像使用多阶段 `node:24-alpine` 构建，这样运行时镜像可以避开常被漏洞扫描标记的 Debian Perl 包。
 
