@@ -2,6 +2,8 @@
 
 [English](README.md) | [中文](README.zh.md) | [日本語](README.ja.md)
 
+[Environment variables](#environment-variables) · [Setup](#setup) · [Docker](#docker)
+
 A local Node.js web app for importing SBI Securities CSV files and reviewing portfolio positions, realized/unrealized P/L, price history, FX trades, and gold holdings.
 
 The app is built for personal analysis. It is not tax software and does not make tax-reporting claims.
@@ -120,18 +122,30 @@ The database file is ignored by Git.
 
 ## Setup
 
-```powershell
-npm install
-npm start
-```
+To run from source, install dependencies with `npm install`, then follow [Login](#login) to set credentials and run `npm start`. The default address is <http://localhost/>.
 
-By default the app listens on port `80`.
+## Environment variables
 
-Open:
+**Only the first two settings are required to start the app on a NAS or in Docker.** For an HTTPS reverse proxy, also set `SBI_TRUSTED_PROXY_IPS`. Leave `SBI_HSTS_HOST` unset until you verify HTTPS. All other settings are optional.
 
-```text
-http://localhost/
-```
+| Variable | Default | Purpose and format |
+| --- | --- | --- |
+| `SBI_AUTH_PASSWORD` | **Required** | Login password of at least 12 characters. |
+| `SBI_JWT_SECRET` | **Required** | Independent random signing secret of at least 32 characters. It must differ from the password. Changing it requires a new login. |
+| `SBI_LOCAL_ONLY` | Off | Set to `true` for local development only. Binds to `127.0.0.1` and supplies development defaults for missing credentials. |
+| `HOST` | `0.0.0.0` | Node.js listening address. Local-only mode ignores this setting. |
+| `PORT` | `80` | Application port. With Docker port mapping `8080:80`, keep the container port at `80`. |
+| `SBI_PORTFOLIO_DB_PATH` | `data/sbi-portfolio-tracker.sqlite` | SQLite file path. Docker defaults to `/app/data/sbi-portfolio-tracker.sqlite`. Mount `/app/data` for persistence. |
+| `SBI_TRUSTED_PROXY_IPS` | No trusted proxies | Comma-separated IPv4 or IPv6 source addresses seen by Node.js. Include only addresses used exclusively by your proxies. |
+| `SBI_HSTS_HOST` | Off | After verifying HTTPS, set one public hostname such as `portfolio.example.org`. Applies only to HTTPS responses for that host in production with local-only mode off. |
+| `NODE_ENV` | Unset from source, `production` in Docker | HSTS requires `production`. |
+| `JQUANTS_API_KEY` | Unset | Required to fetch missing Japanese stock history in the date ranges assigned to J-Quants. |
+| `PRICE_HISTORY_MAX_REQUESTS` | `40` | Maximum history range requests per refresh. Update All shares this limit across assets. |
+| `PRICE_HISTORY_MAX_DURATION_MS` | `600000` (10 minutes) | Time limit in milliseconds per refresh. After the deadline, the app skips any remaining history ranges. |
+| `OPENAI_API_KEY` | Unset | Required to generate daily reports in the app. Copying prompts works without a key. |
+| `OPENAI_REPORT_MODEL` | `gpt-4.1-mini` | Model for daily reports. |
+| `OPENAI_WEB_SEARCH_TOOL` | `web_search` | Web search tool type for daily report requests. |
+| `OPENAI_REPORT_TIMEOUT_MS` | `120000` (2 minutes) | Daily report API request timeout in milliseconds. |
 
 ## Login
 
@@ -217,6 +231,8 @@ $env:PRICE_HISTORY_MAX_DURATION_MS="600000"
 These values limit one Update All run. Failed intervals are saved with retry backoff, so a later run can continue without starting over.
 
 ## Docker
+
+Use the [environment variable reference](#environment-variables) to configure your NAS container. To pass an optional variable from the current shell, add `-e NAME` before the image name in the commands below, for example `-e SBI_TRUSTED_PROXY_IPS`. After changing settings, recreate the container with the same data volume.
 
 The Docker image uses a multi-stage `node:24-alpine` build so the runtime image avoids Debian Perl packages that are commonly flagged by vulnerability scans.
 
