@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SBI · 同步助手</title>
+<link rel="stylesheet" href="sync.css">
+<main>
+  <header><strong>SBI</strong><span>PORTFOLIO TRACKER</span></header>
+  <h1>同步交易记录</h1>
+  <p id="target">正在确认导入页…</p>
+  <section id="sources"></section>
+  <footer>
+    <button id="run" disabled>下载所选 CSV</button>
+    <button id="folder" hidden>选择 SBI-Sync 并导入</button>
+    <button id="manual" class="secondary" disabled>手动选取 CSV</button>
+    <input id="files" type="file" accept=".csv" multiple hidden>
+  </footer>
+  <p role="status" id="status"></p>
+  <aside>沿用各页面的查询条件。上次导入时间只表示 Tracker 成功处理了文件，最近的成交可能仍未出现在 SBI。<br>首次下载后，请选择下载目录里的 SBI-Sync 文件夹。浏览器若询问是否允许下载多个文件，请选择允许。</aside>
+</main>
+<script type="module" src="sync.js"></script>
+</html>

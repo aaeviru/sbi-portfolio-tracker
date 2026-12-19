@@ -1,0 +1,178 @@
+// Run with Playwright (Chromium), project dependencies and an isolated TMPDIR.
+// No live broker requests or existing profiles. The temporary manifest grants
+// loopback access in place of a physical click on the toolbar (activeTab).
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { chromium } = require('playwright');
+const { encode } = require('iconv-lite');
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sbi-chrome-'));
+const extension = path.join(tmp, 'extension');
+const profile = path.join(tmp, 'profile');
+const downloads = path.join(tmp, 'downloads');
+const csv = path.join(downloads, 'SBI-Sync');
+const fixture = name => fs.readFileSync(path.join(__dirname, 'fixtures/synthetic-' + name + '.csv'));
+const data = {
+  jp: encode('約定日,銘柄,銘柄コード,取引,約定数量,約定単価,受渡日,受渡金額/決済損益\n2026/06/10,テスト投信,,買付,10000,9000,2026/06/12,9000\n', 'shift_jis'),
+  us: fixture('payment-records'), fx: fixture('fx-settlements'), div: fixture('distributions')
+};
+
+function mockSite(url) {
+  const jp = [
+    '<nav class="slc-global-nav"><a href="?1">口座状況 &#xf101;</a></nav>',
+    '<nav id="account-local-nav"><a href="?2">取引履歴</a></nav>',
+    '<table>' + '<tr></tr>'.repeat(5) + '<tr><td><input type=button value="照会" onclick="location.search=3"></td></tr></table>',
+    '<div id="csvlink"><a href="/mock.csv">CSVダウンロード</a></div>'
+  ];
+  if (url.pathname === '/ETGate/') return jp[Number(url.search.slice(1))];
+  const id = url.pathname.includes('foreign') ? 'us' : url.pathname.includes('assets') ? 'div' : 'fx';
+  const result = { us: 'account-history', div: 'results', fx: 'settlements' }[id];
+  return `<input id="period" value="default" onchange="throw Error('Changed date')">
+    <div id="${result}" class="justify-end" hidden><button onclick="downloadFile()">&#xe920; CSVダウンロード</button></div>
+    <script>
+    function downloadFile() {
+      if(document.querySelector('#period').value !== 'default') throw Error('Changed date');
+      const link = document.createElement('a');
+      link.download='export.csv';
+      link.href=URL.createObjectURL(new Blob([Uint8Array.from(atob('${data[id].toString('base64')}'), c=>c.charCodeAt(0))],{type:'text/csv'}));
+      link.click();
+    }
+    function query(){ document.getElementById('${result}').hidden=false }
+    </script>` + (id === 'fx' ? '<nav><a onclick="query()"><div>決済明細</div></a></nav>' :
+      '<div id="' + (id === 'us' ? 'search-button' : 'search-condition') + '"><button onclick="query()">照会</button></div>');
+}
+
+async function test(server) {
+  fs.cpSync(path.join(__dirname, '../extension'), extension, { recursive: true });
+  const manifest = require(path.join(extension, 'manifest.json'));
+  manifest.host_permissions.push('http://127.0.0.1/*');
+  fs.writeFileSync(path.join(extension, 'manifest.json'), JSON.stringify(manifest));
+  fs.mkdirSync(path.join(profile, 'Default'), { recursive: true });
+  fs.mkdirSync(downloads);
+  fs.writeFileSync(path.join(profile, 'Default/Preferences'), JSON.stringify({
+    download: { default_directory: downloads, prompt_for_download: false }
+  }));
+  const ctx = await chromium.launchPersistentContext(profile, {
+    channel: 'chromium', headless: true, env: { ...process.env, TMPDIR: '/tmp' },
+    args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', '--disable-extensions-except=' + extension, '--load-extension=' + extension]
+  });
+  const errors = [];
+  ctx.on('weberror', error => errors.push(error.error().message));
+  try {
+    const worker = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
+    const base = 'http://127.0.0.1:' + server.address().port;
+    const page = ctx.pages()[0];
+    const cdp = await ctx.newCDPSession(page);
+    await cdp.send('Browser.setDownloadBehavior', { behavior: 'default' });
+    await ctx.route('**/*', route => {
+      const url = new URL(route.request().url());
+      if (url.origin === base || url.protocol === 'chrome-extension:') return route.continue();
+      if (!url.hostname.endsWith('.sbisec.co.jp')) return route.abort();
+      if (url.pathname === '/mock.csv') return route.fulfill({ headers: {'Content-Disposition':'attachment; filename=trades.csv'}, contentType: 'text/csv', body: data.jp });
+      return route.fulfill({ contentType: 'text/html; charset=utf-8', body: mockSite(url) });
+    });
+    await page.goto(base + '/import');
+    await page.fill('[name=password]', process.env.SBI_AUTH_PASSWORD);
+    await page.click('button[type=submit]');
+    await page.waitForURL('**/import');
+    const main = await ctx.newPage();
+    await main.goto('https://site3.sbisec.co.jp/ETGate/');
+    // Playwright cannot intercept the first navigation of tabs opened by an
+    // extension. Prepare all four intercepted pages before running it.
+    for (const url of [
+      'https://member.c.sbisec.co.jp/foreign/account/trade-history',
+      'https://site.fx.sbisec.co.jp/pcweb/home',
+      'https://site.sbisec.co.jp/account/assets/dividends'
+    ]) await (await ctx.newPage()).goto(url);
+    const id = await worker.evaluate(async () => (await chrome.tabs.query({url:'http://127.0.0.1/*'}))[0].id);
+    const sync = await ctx.newPage();
+    await sync.goto(new URL('sync.html#' + id, worker.url()).href);
+    sync.setDefaultTimeout(7000);
+    await sync.click('#run');
+    await sync.waitForSelector('#run:enabled', { timeout: 185000 });
+    const progress = () => sync.locator('.progress span').allTextContents();
+    console.log('Exports', await progress(), fs.readdirSync(downloads), errors);
+    assert.equal((await progress()).filter(s => s.includes('已下载')).length, 4);
+    // Substitute a browser-local folder for the native system picker.
+    const files = fs.readdirSync(csv);
+    assert.equal(files.length, 4);
+    await sync.evaluate(async entries => {
+      const root = await navigator.storage.getDirectory();
+      const folder = await root.getDirectoryHandle('SBI-Sync', {create: true});
+      for (const [name, encoded] of entries) {
+        const file = await folder.getFileHandle(name, {create:true});
+        const out = await file.createWritable();
+        await out.write(Uint8Array.from(atob(encoded), c=>c.charCodeAt(0)));
+        await out.close();
+      }
+      window.showDirectoryPicker = async () => folder;
+    }, files.map(name => [name, fs.readFileSync(path.join(csv,name)).toString('base64')]));
+    await sync.click('#folder');
+    await sync.waitForSelector('#run:enabled');
+    console.log('Imports', await progress(), errors);
+    assert((await progress()).every(s => /^新增 [1-9]/.test(s)));
+    await sync.screenshot({path:path.join(tmp,'sample.png')});
+    await sync.setInputFiles('#files', files.map(name=>path.join(csv, name)));
+    await sync.waitForSelector('#run:enabled');
+    console.log('Replay', await progress());
+    assert((await progress()).every(s => s.startsWith('新增 0 条')));
+    await sync.setInputFiles('#files', {name:'invalid.csv',mimeType:'text/csv',buffer:Buffer.from('oops')});
+    await sync.waitForSelector('#run:enabled');
+    assert.match(await sync.innerText('#status'), /未上传/);
+    // Reopen the assistant. Reuse the saved handle and supply fresh bytes
+    // through the test folder, leaving previous downloads in place.
+    await sync.reload();
+    await sync.waitForSelector('#run:enabled');
+    assert.equal(await sync.innerText('#run'), '同步所选记录');
+    assert.equal(await sync.locator('.progress').getByText(/上次导入/).count(), 4);
+    await sync.exposeFunction('readNew', (name, wrongType) => {
+      assert(!files.includes(name));
+      assert.equal(path.basename(name), name);
+      assert(fs.existsSync(path.join(csv, name)));
+      return (wrongType ? data.fx : fs.readFileSync(path.join(csv, name))).toString('base64');
+    });
+    await sync.evaluate(() => {
+      const proto = FileSystemDirectoryHandle.prototype;
+      const original = proto.getFileHandle;
+      proto.getFileHandle = async function (name) {
+        const encoded = await window.readNew(name, window.wrongType === true);
+        const handle = await original.call(this, name, {create: true});
+        const out = await handle.createWritable();
+        await out.write(Uint8Array.from(atob(encoded), c=>c.charCodeAt(0)));
+        await out.close();
+        return handle;
+      };
+    });
+    for (const index of [0, 1, 2]) await sync.getByRole('checkbox').nth(index).uncheck();
+    await sync.click('#run');
+    await sync.waitForSelector('#run:enabled');
+    assert.deepEqual(await progress(), ['', '', '', '新增 0 条 · 更新 4 条']);
+    await sync.evaluate(() => { window.wrongType = true; });
+    await sync.click('#run');
+    await sync.waitForSelector('#run:enabled');
+    assert.match((await progress())[3], /不一致，未上传/);
+    console.log('Saved folder, selective replay and wrong-type rejection passed');
+    await ctx.clearCookies();
+    await sync.setInputFiles('#files', path.join(csv, files[0]));
+    await sync.waitForSelector('#run:enabled');
+    assert.match(await sync.innerText('#status'), /未确认导入/);
+    await page.goto(base + '/login');
+    await sync.click('#run');
+    await sync.waitForSelector('#run:enabled');
+    assert.match(await sync.innerText('#status'), /未确认导入/);
+    assert.deepEqual(errors, []);
+    console.log('PASS', tmp);
+  } finally { await ctx.close(); }
+}
+
+Object.assign(process.env, {
+  SBI_LOCAL_ONLY: 'true', SBI_PORTFOLIO_DB_PATH: path.join(tmp, 'demo.sqlite'),
+  SBI_AUTH_PASSWORD: randomUUID(), SBI_JWT_SECRET: randomUUID()
+});
+require('../lib/stockSplitScan').scanSymbol = (...args) => args.at(-1)(null, {});
+const server = require('../app').app.listen(0, '127.0.0.1', () => {
+  test(server).catch(err => { console.error(err); process.exitCode = 1; }).finally(() => server.close());
+});
