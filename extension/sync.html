@@ -17,6 +17,7 @@
     <input id="files" type="file" accept=".csv" multiple hidden>
   </footer>
   <p role="status" id="status"></p>
+  <details id="diagnostics" hidden><summary>本次下载详情</summary><pre id="events"></pre></details>
   <aside>沿用各页面的查询条件。上次导入时间只表示 Tracker 成功处理了文件，最近的成交可能仍未出现在 SBI。<br>首次下载后，请选择下载目录里的 SBI-Sync 文件夹。浏览器若询问是否允许下载多个文件，请选择允许。</aside>
 </main>
 <script type="module" src="sync.js"></script>

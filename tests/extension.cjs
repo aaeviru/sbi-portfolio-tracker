@@ -33,14 +33,26 @@ function mockSite(url) {
   return `<input id="period" value="default" onchange="throw Error('Changed date')">
     <div id="${result}" class="justify-end" hidden><button onclick="downloadFile()">&#xe920; CSVダウンロード</button></div>
     <script>
+    window.clicks = 0;
     function downloadFile() {
+      window.clicks++;
+      if (window.ignoreExport) return;
+      if ('${id}' === 'fx' && window.clicks === 1) return;
+      if (document.querySelector('[aria-busy=true]')) throw Error('Clicked while loading');
       if(document.querySelector('#period').value !== 'default') throw Error('Changed date');
       const link = document.createElement('a');
       link.download='export.csv';
       link.href=URL.createObjectURL(new Blob([Uint8Array.from(atob('${data[id].toString('base64')}'), c=>c.charCodeAt(0))],{type:'text/csv'}));
       link.click();
     }
-    function query(){ document.getElementById('${result}').hidden=false }
+    function query(){
+      const panel = document.getElementById('${result}');
+      panel.hidden = false;
+      if ('${id}' === 'div') {
+        panel.setAttribute('aria-busy','true');
+        setTimeout(() => panel.removeAttribute('aria-busy'), 1800);
+      }
+    }
     </script>` + (id === 'fx' ? '<nav><a onclick="query()"><div>決済明細</div></a></nav>' :
       '<div id="' + (id === 'us' ? 'search-button' : 'search-condition') + '"><button onclick="query()">照会</button></div>');
 }
@@ -100,12 +112,30 @@ async function test(server) {
       };
     });
     await attach();
+    // Hold completion past the retry window after Chrome has created a download.
+    await sync.evaluate(() => {
+      const search = chrome.downloads.search.bind(chrome.downloads);
+      let first;
+      chrome.downloads.search = async query => {
+        const items = await search(query);
+        first ??= performance.now();
+        if (performance.now() - first < 5500) return [{state:'in_progress'}];
+        return items;
+      };
+    });
     await sync.click('#run');
     await sync.waitForSelector('#run:enabled', { timeout: 85000 });
     const progress = () => sync.locator('.progress span').allTextContents();
     console.log('Exports', await progress(), fs.readdirSync(downloads), errors);
     assert.equal(main.url(), 'https://site3.sbisec.co.jp/ETGate/');
     assert.equal((await progress()).filter(s => s.includes('已下载')).length, 4);
+    const broker = part => ctx.pages().find(p => p.url().includes(part));
+    assert.equal(await broker('site.fx.').evaluate(() => window.clicks), 2);
+    assert.equal(await broker('/assets/dividends').evaluate(() => window.clicks), 1);
+    const events = await sync.textContent('#events');
+    assert.equal(events.match(/重试一次/g)?.length, 1);
+    assert.equal(events.match(/浏览器已开始下载/g)?.length, 4);
+    assert.doesNotMatch(events, /https?:|\.csv|TEST-ORDER|NVDA/);
     // Substitute a browser-local folder for the native system picker.
     const files = fs.readdirSync(csv);
     assert.equal(files.length, 4);
@@ -167,6 +197,15 @@ async function test(server) {
     await sync.waitForSelector('#run:enabled');
     assert.match((await progress())[3], /不一致，未上传/);
     console.log('Saved folder, selective replay and wrong-type rejection passed');
+    await ctx.addInitScript(() => { window.ignoreExport = true; });
+    await sync.click('#run');
+    await sync.waitForSelector('#run:enabled', {timeout: 27000});
+    assert.match((await progress())[3], /未检测到匹配的下载任务/);
+    const lastTab = ctx.pages().filter(p=>p.url().includes('/assets/dividends')).at(-1);
+    assert.equal(await lastTab.evaluate(() => window.clicks), 2);
+    assert.equal(await sync.evaluate(() => chrome.downloads.onDeterminingFilename.hasListeners() ||
+      chrome.downloads.onCreated.hasListeners()), false);
+    console.log('Bounded retry and download listener cleanup passed');
     await ctx.clearCookies();
     await sync.setInputFiles('#files', path.join(csv, files[0]));
     await sync.waitForSelector('#run:enabled');

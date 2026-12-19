@@ -60,24 +60,56 @@ function press(id, start, label, selector, download, previousPage) {
   if (options.length > 1) return 'ambiguous';
   if (!options.length) return;
   const button = options[0];
+  if (download) {
+    const last = globalThis.sbiDownloadCandidate;
+    delete globalThis.sbiDownloadCandidate;
+    if (document.readyState !== 'complete' || button.closest('[aria-busy=true], [inert]') ||
+        [...document.querySelectorAll('main [aria-busy=true], main [role=progressbar]')]
+          .some(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden')) return 'busy';
+    // The extension's isolated world survives successive checks of this document.
+    const now = performance.now();
+    if (last?.button !== button || now - last.checked > 1500) {
+      globalThis.sbiDownloadCandidate = { button, since: now, checked: now };
+      return 'settling';
+    }
+    last.checked = now;
+    if (now - last.since < 900) {
+      globalThis.sbiDownloadCandidate = last;
+      return 'settling';
+    }
+    let delivered = false;
+    const observe = () => { delivered = true; };
+    button.addEventListener('click', observe, { capture: true, once: true });
+    try { button.click(); }
+    finally { button.removeEventListener('click', observe, true); }
+    return delivered ? 'clicked' : 'unconfirmed';
+  }
   // Return before a full-page navigation destroys the execution context.
   setTimeout(() => button.click(), 0);
   return performance.timeOrigin;
 }
 
-export async function click(tabId, flow, step, previousPage) {
+export async function click(tabId, flow, step, previousPage, started = () => false) {
   const [label, selector] = step;
   const download = label === 'CSVダウンロード';
   const until = Date.now() + 14000;
+  let waiting = false;
   do {
+    if (started()) return 'started';
     const result = await chrome.scripting.executeScript({
       target: { tabId }, func: press,
       args: [flow.id, flow.start, label, selector, download, previousPage ?? null]
-    }).catch(() => []);
+    }).catch(() => {
+      // A download may have navigated away during dispatch. Never blindly repeat it.
+      if (download) return [{ result: 'unconfirmed' }];
+      return [];
+    });
     const value = result[0]?.result;
     if (value === 'ambiguous') throw Error('有多个「' + label + '」，已停止');
-    if (value) return value;
+    if (value === 'busy' || value === 'settling') waiting = true;
+    else if (value) return value;
     await delay(300);
   } while (Date.now() < until);
+  if (waiting) throw Error('查询结果未就绪，未点击下载');
   throw Error('未找到「' + label + '」，请检查登录、查询结果和页面布局');
 }

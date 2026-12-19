@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SBI CSV 同步助手",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "从已登录的 SBI 证券页面导出 CSV，导入已配置的 sbi-portfolio-tracker。",
   "permissions": ["scripting", "downloads"],
   "optional_host_permissions": ["https://*/*", "http://127.0.0.1/*", "http://localhost/*"],

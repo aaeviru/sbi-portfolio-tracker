@@ -31,3 +31,4 @@ summary { cursor:pointer; color:#11655f; text-align:right }
 #configure label { flex:1; padding:10px 0 }
 #domain { width:100%; min-width:140px; flex:1; padding:9px; border:1px solid #bbcbd5; border-radius:7px }
 #notice { color:#a2361d }
+#events { white-space:pre-wrap; font:13px/1.8 system-ui; background:white; padding:14px; border-radius:8px }

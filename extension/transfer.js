@@ -1,35 +1,55 @@
 import { click, delay } from './flows.js';
 
-// Register only around the expected click. Never enumerate the download history.
-export async function downloadCsv(tabId, flow) {
+// A download starts before Chrome necessarily knows its final filename.
+export async function downloadCsv(tabId, flow, report) {
   const origin = new URL(flow.start).origin;
   const filename = flow.id + '-' + crypto.randomUUID() + '.csv';
   let id;
-  function rename(item, suggest) {
-    if (id !== undefined || !/\.csv$/i.test(item.filename)) return;
-    const source = new URL(item.finalUrl || item.url);
-    if (source.origin !== origin) return;
-    id = item.id;
-    suggest({ filename: 'SBI-Sync/' + filename, conflictAction: 'uniquify' });
+  const started = () => id !== undefined;
+  function match(item) {
+    try { return new URL(item.finalUrl || item.url).origin === origin; }
+    catch { return false; }
   }
+  function created(item) {
+    if (!started() && match(item)) {
+      id = item.id;
+      report('浏览器已开始下载');
+    }
+  }
+  function rename(item, suggest) {
+    if (!match(item) || !/\.csv$/i.test(item.filename)) return;
+    created(item);
+    if (item.id === id) suggest({ filename: 'SBI-Sync/' + filename, conflictAction: 'uniquify' });
+  }
+  chrome.downloads.onCreated.addListener(created);
   chrome.downloads.onDeterminingFilename.addListener(rename);
   try {
-    await click(tabId, flow, ['CSVダウンロード', flow.download]);
+    for (let attempt = 0; attempt < 2 && !started(); attempt++) {
+      report(attempt ? '未检测到下载，重新检查按钮并重试一次' : '等待查询结果和下载按钮');
+      const result = await click(tabId, flow, ['CSVダウンロード', flow.download], null, started);
+      if (started()) break;
+      report(result === 'clicked' ? '按钮已收到点击，等待浏览器下载' : '点击未确认，等待浏览器下载');
+      const deadline = Date.now() + 5000;
+      while (!started() && Date.now() < deadline) await delay(200);
+      if (result !== 'clicked') break;
+    }
+    if (!started()) throw Error('未检测到匹配的下载任务，请查看 SBI 页面提示');
     const until = Date.now() + 30000;
     do {
-      await delay(300);
-      if (id === undefined) continue;
       const [item] = await chrome.downloads.search({ id });
-      if (!item || item.state === 'interrupted') throw Error('下载中断');
+      if (!item || item.state === 'interrupted') throw Error('下载中断，请检查浏览器下载记录');
       if (item.state === 'complete') {
-        if (!item.filename.replaceAll('\\', '/').endsWith('/SBI-Sync/' + filename)) {
-          throw Error('文件保存在其他位置，请手动选取 CSV');
+        if (!match(item) || !item.filename.replaceAll('\\', '/').endsWith('/SBI-Sync/' + filename)) {
+          throw Error('文件来源或保存位置不符，请手动选取 CSV');
         }
+        report('下载完成');
         return filename;
       }
+      await delay(300);
     } while (Date.now() < until);
-    throw Error('未确认下载完成，请检查浏览器下载记录或手动选取 CSV');
+    throw Error('下载已开始，30 秒内未完成，请检查浏览器下载记录');
   } finally {
+    chrome.downloads.onCreated.removeListener(created);
     chrome.downloads.onDeterminingFilename.removeListener(rename);
   }
 }

@@ -96,10 +96,18 @@ async function downloadSelected() {
   const selected = flows.filter(flow => rows.get(flow).box.checked);
   if (!selected.length) throw Error('请至少选择一项');
   tabId = await connect(origin);
+  $('diagnostics').hidden = false;
+  $('events').textContent = '';
   for (const flow of selected) {
+    const start = performance.now();
+    const report = message => {
+      const seconds = ((performance.now() - start) / 1000).toFixed(1);
+      $('events').textContent += flow.name + ' · ' + seconds + ' 秒 · ' + message + '\n';
+      status(flow, message);
+    };
     pending.delete(flow);
     try {
-      status(flow, '正在打开页面…');
+      report('正在打开页面…');
       const source = await openSource(flow);
       let previous;
       for (const step of flow.steps) {
@@ -108,11 +116,11 @@ async function downloadSelected() {
         if (flow.id === 'jp') previous = page;
         else await delay(1000);
       }
-      status(flow, '正在下载…');
-      pending.set(flow, await downloadCsv(source, flow));
+      pending.set(flow, await downloadCsv(source, flow, report));
       status(flow, '已下载 · 等待导入');
       if (folder) await fromFolder(flow);
     } catch (error) {
+      report(pending.has(flow) ? '导入未完成' : '导出未完成');
       status(flow, error.message, true);
     }
   }
