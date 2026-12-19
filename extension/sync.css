@@ -26,3 +26,8 @@ aside { border-top:1px solid #d5dfe7; padding-top:14px }
   label { flex-wrap:wrap; padding:12px; gap:8px }
   .progress { margin-left:34px; text-align:left; min-width:80% }
 }
+summary { cursor:pointer; color:#11655f; text-align:right }
+#configure { display:flex; align-items:center; flex-wrap:wrap; gap:10px }
+#configure label { flex:1; padding:10px 0 }
+#domain { width:100%; min-width:140px; flex:1; padding:9px; border:1px solid #bbcbd5; border-radius:7px }
+#notice { color:#a2361d }

@@ -1,6 +1,6 @@
 // Run with Playwright (Chromium), project dependencies and an isolated TMPDIR.
 // No live broker requests or existing profiles. The temporary manifest grants
-// loopback access in place of a physical click on the toolbar (activeTab).
+// loopback access in place of the interactive permission prompt.
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const fs = require('node:fs');
@@ -80,21 +80,31 @@ async function test(server) {
     await page.waitForURL('**/import');
     const main = await ctx.newPage();
     await main.goto('https://site3.sbisec.co.jp/ETGate/');
-    // Playwright cannot intercept the first navigation of tabs opened by an
-    // extension. Prepare all four intercepted pages before running it.
-    for (const url of [
-      'https://member.c.sbisec.co.jp/foreign/account/trade-history',
-      'https://site.fx.sbisec.co.jp/pcweb/home',
-      'https://site.sbisec.co.jp/account/assets/dividends'
-    ]) await (await ctx.newPage()).goto(url);
-    const id = await worker.evaluate(async () => (await chrome.tabs.query({url:'http://127.0.0.1/*'}))[0].id);
     const sync = await ctx.newPage();
-    await sync.goto(new URL('sync.html#' + id, worker.url()).href);
-    sync.setDefaultTimeout(7000);
+    await sync.goto(new URL('sync.html', worker.url()).href);
+    sync.setDefaultTimeout(12000);
+    await sync.fill('#domain','http://tracker.example.com');
+    await sync.click('#configure button');
+    await sync.getByText('请使用 HTTPS').waitFor();
+    await sync.fill('#domain',base);
+    await sync.click('#configure button');
+    await sync.waitForSelector('#run:enabled');
+    assert.equal(await sync.evaluate(()=>localStorage.destination),base);
+    // Let Playwright attach to every new tab before its first site request.
+    const attach = () => sync.evaluate(() => {
+      const create = chrome.tabs.create.bind(chrome.tabs);
+      chrome.tabs.create = async options => {
+        const tab = await create({...options, url: 'about:blank'});
+        await new Promise(resolve=>setTimeout(resolve,350));
+        return chrome.tabs.update(tab.id, {url: options.url});
+      };
+    });
+    await attach();
     await sync.click('#run');
-    await sync.waitForSelector('#run:enabled', { timeout: 185000 });
+    await sync.waitForSelector('#run:enabled', { timeout: 85000 });
     const progress = () => sync.locator('.progress span').allTextContents();
     console.log('Exports', await progress(), fs.readdirSync(downloads), errors);
+    assert.equal(main.url(), 'https://site3.sbisec.co.jp/ETGate/');
     assert.equal((await progress()).filter(s => s.includes('已下载')).length, 4);
     // Substitute a browser-local folder for the native system picker.
     const files = fs.readdirSync(csv);
@@ -124,7 +134,9 @@ async function test(server) {
     assert.match(await sync.innerText('#status'), /未上传/);
     // Reopen the assistant. Reuse the saved handle and supply fresh bytes
     // through the test folder, leaving previous downloads in place.
+    await page.close();
     await sync.reload();
+    await attach();
     await sync.waitForSelector('#run:enabled');
     assert.equal(await sync.innerText('#run'), '同步所选记录');
     assert.equal(await sync.locator('.progress').getByText(/上次导入/).count(), 4);
@@ -159,10 +171,12 @@ async function test(server) {
     await sync.setInputFiles('#files', path.join(csv, files[0]));
     await sync.waitForSelector('#run:enabled');
     assert.match(await sync.innerText('#status'), /未确认导入/);
-    await page.goto(base + '/login');
+    const reopened = ctx.pages().find(tab => tab.url() === base + '/import');
+    assert(reopened);
+    await reopened.goto(base + '/login');
     await sync.click('#run');
     await sync.waitForSelector('#run:enabled');
-    assert.match(await sync.innerText('#status'), /未确认导入/);
+    assert.match(await sync.innerText('#status'), /登录/);
     assert.deepEqual(errors, []);
     console.log('PASS', tmp);
   } finally { await ctx.close(); }

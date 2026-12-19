@@ -1,8 +1,9 @@
+import { destination, permission, connect } from './destination.js';
 import { flows, openSource, click, delay } from './flows.js';
 import { downloadCsv, inspect, tracker } from './transfer.js';
 
 const $ = id => document.getElementById(id);
-const tabId = Number(location.hash.slice(1));
+let tabId;
 const pending = new Map();
 const rows = new Map();
 let origin;
@@ -44,7 +45,7 @@ function waiting() {
 }
 
 function controls(busy) {
-  for (const el of document.querySelectorAll('input, button')) el.disabled = busy;
+  for (const el of document.querySelectorAll('input, button')) el.disabled = busy || (!origin && !el.closest('#configure'));
   $('folder').hidden = !waiting().length;
   $('run').textContent = folder ? '同步所选记录' : '下载所选 CSV';
 }
@@ -65,6 +66,7 @@ async function run(task) {
 }
 
 async function upload(file, expected) {
+  if (localStorage.getItem('destination') !== origin) throw Error('设置已更改，请刷新助手');
   const { flow, bytes } = await inspect(file, flows);
   if (expected && expected !== flow) throw Error('文件类型和下载入口不一致，未上传');
   status(flow, '正在导入…');
@@ -93,7 +95,7 @@ async function fromFolder(flow) {
 async function downloadSelected() {
   const selected = flows.filter(flow => rows.get(flow).box.checked);
   if (!selected.length) throw Error('请至少选择一项');
-  await tracker(tabId, origin);
+  tabId = await connect(origin);
   for (const flow of selected) {
     pending.delete(flow);
     try {
@@ -140,11 +142,50 @@ $('files').onchange = () => run(async () => {
   $('status').textContent = failures.join(' / ');
 });
 
-async function init() {
+$('configure').onsubmit = async event => {
+  event.preventDefault();
+  controls(true);
+  $('notice').textContent = '';
+  let grant;
   try {
-    origin = await tracker(tabId);
-  } catch {
-    $('target').textContent = '请先打开并登录 sbi-portfolio-tracker 的 /import 页面，然后点击工具栏里的插件。';
+    const next = destination($('domain').value);
+    const request = permission(next);
+    // Request while the submit gesture is still active.
+    const existing = chrome.permissions.contains(request);
+    if (!await chrome.permissions.request(request)) throw Error('没有获得该网站的访问授权');
+    if (!await existing) grant = request;
+    $('notice').textContent = '正在检查导入页…';
+    await connect(next);
+    const old = localStorage.getItem('destination');
+    localStorage.setItem('destination', next);
+    grant = null;
+    if (old && permission(old).origins[0] !== request.origins[0]) {
+      await chrome.permissions.remove(permission(old));
+    }
+    location.reload();
+  } catch (error) {
+    if (grant) await chrome.permissions.remove(grant);
+    $('notice').textContent = error.message;
+    controls(false);
+  }
+};
+
+window.addEventListener('storage', event => {
+  if (event.key === 'destination') location.reload();
+});
+
+async function init() {
+  const savedOrigin = localStorage.getItem('destination');
+  $('domain').value = savedOrigin || '';
+  controls(true);
+  try {
+    if (!savedOrigin) throw Error('首次使用，请填写自己的 Tracker 域名');
+    tabId = await connect(savedOrigin);
+    origin = savedOrigin;
+  } catch (error) {
+    $('settings').open = true;
+    $('target').textContent = error.message;
+    controls(false);
     return;
   }
   $('target').textContent = '将导入 ' + origin + ' · 请保持导入页和本页打开';

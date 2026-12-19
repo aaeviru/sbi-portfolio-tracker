@@ -33,11 +33,6 @@ export const flows = [
 export const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export async function openSource(flow) {
-  const tabs = await chrome.tabs.query({ currentWindow: true, url: flow.start + '*' });
-  const matches = tabs.filter(t => t.url.split(/[?#]/)[0] === flow.start);
-  if (matches.length > 1) throw Error('同一入口开了多个标签页，请只留一个');
-  if (matches.length) return matches[0].id;
-  if (flow.id === 'jp') throw Error('请在同一窗口打开已登录的 SBI 主站首页（site3）');
   return (await chrome.tabs.create({ url: flow.start, active: false })).id;
 }
 
