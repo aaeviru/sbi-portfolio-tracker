@@ -1,4 +1,4 @@
-<html>
+<html data-gains="<%= typeof redGains !== 'undefined' && redGains ? 'red' : 'green' %>">
 
 <head>
   <meta charset="utf-8">
@@ -226,12 +226,14 @@
       stroke-width: 1.5;
     }
 
+    .macd-flat { fill: #647785; }
+
     .macd-positive {
-      fill: #8bbf9f;
+      fill: var(--gain);
     }
 
     .macd-negative {
-      fill: #e3a09a;
+      fill: var(--loss);
     }
 
     .buy {
@@ -732,7 +734,7 @@
           y: Math.min(valueY, zeroY),
           width: barWidth,
           height: Math.max(1, Math.abs(zeroY - valueY)),
-          class: value >= 0 ? 'macd-positive' : 'macd-negative'
+          class: value > 0 ? 'macd-positive' : value < 0 ? 'macd-negative' : 'macd-flat'
         }));
       });
       appendLine(svg, validRows, function (row) { return row.macd12_26_9.line; }, xFor, yFor, 'macd-line', 'MACD line');

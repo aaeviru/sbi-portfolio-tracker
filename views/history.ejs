@@ -1,4 +1,4 @@
-<html>
+<html data-gains="<%= typeof redGains !== 'undefined' && redGains ? 'red' : 'green' %>">
 
 <head>
   <meta charset="utf-8">
@@ -78,9 +78,6 @@
       font-variant-numeric: tabular-nums;
     }
 
-    .negative {
-      color: #f00;
-    }
 
     .ok {
       color: #117a2f;
@@ -138,14 +135,14 @@
           <td class="number" data-number="<%= rows[i].txCount %>"></td>
           <td class="number" data-number="<%= rows[i].fxTxCount %>"></td>
           <td class="number <%= totals.portfolioMarketValue < 0 ? 'negative' : '' %>" data-number="<%= totals.portfolioMarketValue %>"></td>
-          <td class="number <%= totals.portfolioUnrealizedPl < 0 ? 'negative' : '' %>" data-number="<%= totals.portfolioUnrealizedPl %>"></td>
-          <td class="number <%= totals.portfolioRealizedPl < 0 ? 'negative' : '' %>" data-number="<%= totals.portfolioRealizedPl %>"></td>
-          <td class="number <%= totals.portfolioTotalPl < 0 ? 'negative' : '' %>" data-number="<%= totals.portfolioTotalPl %>"></td>
-          <td class="number <%= totals.fxTotalPl < 0 ? 'negative' : '' %>" data-number="<%= totals.fxTotalPl %>"></td>
-          <td class="number <%= totals.combinedRealizedPl < 0 ? 'negative' : '' %>" data-number="<%= totals.combinedRealizedPl %>"></td>
-          <td class="number <%= totals.combinedTotalPl < 0 ? 'negative' : '' %>" data-number="<%= totals.combinedTotalPl %>"></td>
+          <td class="number <%= changeClass(totals.portfolioUnrealizedPl) %>" data-number="<%= totals.portfolioUnrealizedPl %>"></td>
+          <td class="number <%= changeClass(totals.portfolioRealizedPl) %>" data-number="<%= totals.portfolioRealizedPl %>"></td>
+          <td class="number <%= changeClass(totals.portfolioTotalPl) %>" data-number="<%= totals.portfolioTotalPl %>"></td>
+          <td class="number <%= changeClass(totals.fxTotalPl) %>" data-number="<%= totals.fxTotalPl %>"></td>
+          <td class="number <%= changeClass(totals.combinedRealizedPl) %>" data-number="<%= totals.combinedRealizedPl %>"></td>
+          <td class="number <%= changeClass(totals.combinedTotalPl) %>" data-number="<%= totals.combinedTotalPl %>"></td>
           <% if (rows[i].combinedTotalPlDiff != null) { %>
-            <td class="number <%= rows[i].combinedTotalPlDiff < 0 ? 'negative' : '' %>" data-number="<%= rows[i].combinedTotalPlDiff %>"></td>
+            <td class="number <%= changeClass(rows[i].combinedTotalPlDiff) %>" data-number="<%= rows[i].combinedTotalPlDiff %>"></td>
           <% } else { %>
             <td>-</td>
           <% } %>

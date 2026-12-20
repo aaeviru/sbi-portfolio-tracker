@@ -1,4 +1,4 @@
-<html>
+<html data-gains="<%= typeof redGains !== 'undefined' && redGains ? 'red' : 'green' %>">
 
 <head>
   <meta charset="utf-8">
@@ -98,13 +98,7 @@
       font-variant-numeric: tabular-nums;
     }
 
-    .negative {
-      color: #f00;
-    }
 
-    .positive {
-      color: #117a2f;
-    }
 
     .table-scroll {
       max-width: 100%;
@@ -132,23 +126,23 @@
     <div class="summary-grid">
       <div class="summary-item">
         <strong>Combined Total P/L Change</strong>
-        <span class="<%= detail.changes.combinedTotalPl < 0 ? 'negative' : 'positive' %>" data-number="<%= detail.changes.combinedTotalPl %>"></span>
+        <span class="<%= changeClass(detail.changes.combinedTotalPl) %>" data-number="<%= detail.changes.combinedTotalPl %>"></span>
       </div>
       <div class="summary-item">
         <strong>Portfolio Total P/L Change</strong>
-        <span class="<%= detail.changes.portfolioTotalPl < 0 ? 'negative' : 'positive' %>" data-number="<%= detail.changes.portfolioTotalPl %>"></span>
+        <span class="<%= changeClass(detail.changes.portfolioTotalPl) %>" data-number="<%= detail.changes.portfolioTotalPl %>"></span>
       </div>
       <div class="summary-item">
         <strong>Unrealized P/L Change</strong>
-        <span class="<%= detail.changes.portfolioUnrealizedPl < 0 ? 'negative' : 'positive' %>" data-number="<%= detail.changes.portfolioUnrealizedPl %>"></span>
+        <span class="<%= changeClass(detail.changes.portfolioUnrealizedPl) %>" data-number="<%= detail.changes.portfolioUnrealizedPl %>"></span>
       </div>
       <div class="summary-item">
         <strong>Realized P/L Change</strong>
-        <span class="<%= detail.changes.portfolioRealizedPl < 0 ? 'negative' : 'positive' %>" data-number="<%= detail.changes.portfolioRealizedPl %>"></span>
+        <span class="<%= changeClass(detail.changes.portfolioRealizedPl) %>" data-number="<%= detail.changes.portfolioRealizedPl %>"></span>
       </div>
       <div class="summary-item">
         <strong>FX Total P/L Change</strong>
-        <span class="<%= detail.changes.fxTotalPl < 0 ? 'negative' : 'positive' %>" data-number="<%= detail.changes.fxTotalPl %>"></span>
+        <span class="<%= changeClass(detail.changes.fxTotalPl) %>" data-number="<%= detail.changes.fxTotalPl %>"></span>
       </div>
     </div>
 
@@ -170,7 +164,7 @@
             <tr>
               <td><%= detail.mainReasons[i].label %></td>
               <td><%= detail.mainReasons[i].detail %></td>
-              <td class="number <%= detail.mainReasons[i].amount < 0 ? 'negative' : 'positive' %>" data-number="<%= detail.mainReasons[i].amount %>"></td>
+              <td class="number <%= changeClass(detail.mainReasons[i].amount) %>" data-number="<%= detail.mainReasons[i].amount %>"></td>
             </tr>
           <% } %>
         </tbody>
@@ -203,11 +197,11 @@
               <td><%= detail.movers[m].name %></td>
               <td><%= detail.movers[m].assetClass %></td>
               <td class="number" data-number="<%= detail.movers[m].netQty %>"></td>
-              <td class="number <%= detail.movers[m].marketValueChange < 0 ? 'negative' : 'positive' %>" data-number="<%= detail.movers[m].marketValueChange %>"></td>
-              <td class="number <%= detail.movers[m].unrealizedPlChange < 0 ? 'negative' : 'positive' %>" data-number="<%= detail.movers[m].unrealizedPlChange %>"></td>
-              <td class="number <%= detail.movers[m].realizedPlChange < 0 ? 'negative' : 'positive' %>" data-number="<%= detail.movers[m].realizedPlChange %>"></td>
-              <td class="number <%= detail.movers[m].incomeChange < 0 ? 'negative' : 'positive' %>" data-number="<%= detail.movers[m].incomeChange %>"></td>
-              <td class="number <%= detail.movers[m].totalPlChange < 0 ? 'negative' : 'positive' %>" data-number="<%= detail.movers[m].totalPlChange %>"></td>
+              <td class="number <%= changeClass(detail.movers[m].marketValueChange) %>" data-number="<%= detail.movers[m].marketValueChange %>"></td>
+              <td class="number <%= changeClass(detail.movers[m].unrealizedPlChange) %>" data-number="<%= detail.movers[m].unrealizedPlChange %>"></td>
+              <td class="number <%= changeClass(detail.movers[m].realizedPlChange) %>" data-number="<%= detail.movers[m].realizedPlChange %>"></td>
+              <td class="number <%= changeClass(detail.movers[m].incomeChange) %>" data-number="<%= detail.movers[m].incomeChange %>"></td>
+              <td class="number <%= changeClass(detail.movers[m].totalPlChange) %>" data-number="<%= detail.movers[m].totalPlChange %>"></td>
             </tr>
           <% } %>
         </tbody>
@@ -271,9 +265,9 @@
               <td><%= detail.periodFxTrades[f].pair || '' %></td>
               <td><%= detail.periodFxTrades[f].action || '' %></td>
               <td class="number" data-number="<%= detail.periodFxTrades[f].quantity || 0 %>"></td>
-              <td class="number <%= detail.periodFxTrades[f].realizedPl < 0 ? 'negative' : 'positive' %>" data-number="<%= detail.periodFxTrades[f].realizedPl || 0 %>"></td>
-              <td class="number <%= detail.periodFxTrades[f].realizedSwap < 0 ? 'negative' : 'positive' %>" data-number="<%= detail.periodFxTrades[f].realizedSwap || 0 %>"></td>
-              <td class="number <%= detail.periodFxTrades[f].totalPl < 0 ? 'negative' : 'positive' %>" data-number="<%= detail.periodFxTrades[f].totalPl || 0 %>"></td>
+              <td class="number <%= changeClass(detail.periodFxTrades[f].realizedPl) %>" data-number="<%= detail.periodFxTrades[f].realizedPl || 0 %>"></td>
+              <td class="number <%= changeClass(detail.periodFxTrades[f].realizedSwap) %>" data-number="<%= detail.periodFxTrades[f].realizedSwap || 0 %>"></td>
+              <td class="number <%= changeClass(detail.periodFxTrades[f].totalPl) %>" data-number="<%= detail.periodFxTrades[f].totalPl || 0 %>"></td>
             </tr>
           <% } %>
         </tbody>

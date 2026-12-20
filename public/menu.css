@@ -51,3 +51,16 @@ li.app-version {
   color: #c9c9c9;
   font-size: 12px;
 }
+
+:root {
+  --gain: #075b32;
+  --loss: #99252a;
+}
+
+:root[data-gains="red"] {
+  --gain: #99252a;
+  --loss: #075b32;
+}
+
+.positive { color: var(--gain); }
+.negative { color: var(--loss); }
