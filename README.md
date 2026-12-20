@@ -2,7 +2,7 @@
 
 [English](README.md) | [中文](README.zh.md) | [日本語](README.ja.md)
 
-[Environment variables](#environment-variables) · [Setup](#setup) · [Docker](#docker)
+[Environment variables](#environment-variables) · [Setup](#setup) · [Docker](#docker) · [Chrome extension](#chrome-extension) · [Project layout](#project-layout)
 
 A local Node.js web app for importing SBI Securities CSV files and reviewing portfolio positions, realized/unrealized P/L, price history, FX trades, and gold holdings.
 
@@ -30,6 +30,16 @@ The app is built for personal analysis. It is not tax software and does not make
 - Generate a daily portfolio report from the local SQLite snapshot, either with the OpenAI API or by copying an English, Chinese, or Japanese prompt into ChatGPT.
 - Show the application version in the navigation bar.
 - Review Yahoo Finance Japan stock-split notices on the Price Update page before applying them to portfolio calculations.
+
+## Chrome extension
+
+[SBI Sync](extension/README.md) is an optional desktop Chrome extension for importing Japanese stocks and funds (including recurring purchases), US stocks, FX settlements and dividends. It uses the existing Tracker import forms. No Docker update is required.
+
+1. Open `chrome://extensions`, enable Developer mode, click **Load unpacked** and select [`extension/`](extension/), the folder containing `manifest.json`.
+2. Sign in to SBI and Tracker in the same Chrome profile. Sign in to FX separately if needed. Open the extension, enter your Tracker domain in **设置** and click **验证并保存**.
+3. Check the destination before syncing. Select the sources and download the CSVs. Select the `SBI-Sync` folder under Downloads to import the files immediately. With read access retained, subsequent syncs upload new downloads automatically.
+
+SBI sets the date ranges. Dividends default to the current month. If a batch stalls, check the affected SBI tab for a blocked popup. Allow popups only for that SBI host and retry the failed source.
 
 ## Version 0.3.0
 
@@ -400,6 +410,23 @@ Available technical overlays and panels:
 - 20-day annualized realized volatility, 52-week high/low, and drawdown summary values
 
 Indicators are calculated locally from saved daily closing prices. Values remain unavailable until enough completed daily history exists. Money-market funds are excluded because their stable imported NAV is not useful for these signals.
+
+## Project layout
+
+| Path | Contents |
+| --- | --- |
+| [`app.js`](app.js) | Express entry point, routes and CSV parsers. |
+| [`extension/`](extension/) | SBI Sync browser extension and setup guide. |
+| [`lib/`](lib/) | SQLite storage, portfolio calculations, pricing and authentication. |
+| [`views/`](views/) | EJS page templates and shared partials. |
+| [`public/`](public/) | Static assets such as the navigation stylesheet. |
+| [`docs/`](docs/) | Requirements, analysis rules and SQLite storage notes. |
+| [`scripts/`](scripts/) | Price history analysis, database repairs and Linux runtime checks. |
+| [`tests/`](tests/) | Application tests, browser test, helpers and synthetic fixtures. |
+| [`.devcontainer/`](.devcontainer/) | Development container configuration and setup. |
+| [`.agents/`](.agents/) | Project-specific coding agent skills. |
+
+The local SQLite database defaults to `data/sbi-portfolio-tracker.sqlite`. Keep it out of Git. In Docker, mount `/app/data` for persistence.
 
 ## Tests
 
