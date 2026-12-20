@@ -20,6 +20,7 @@ const { app } = require('../app');
 const settings = require('../lib/settings');
 
 async function main() {
+  assert.deepStrictEqual([-1, 0, 1].map(app.locals.changeClass), ['negative', '', 'positive']);
   assert.equal((await request(app, '/settings')).status, 302);
   const session = async pass => (await login(app, pass)).headers['set-cookie'][0].split(';')[0];
   let cookie = await session(password);
