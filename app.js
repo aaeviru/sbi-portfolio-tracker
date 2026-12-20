@@ -3752,6 +3752,29 @@ app.get('/', function (req, res) {
   res.redirect('/summary');
 });
 
+function protocolLabel(value) {
+  if (value === 'https') return 'HTTPS';
+  if (value === 'http') return 'HTTP';
+  return 'Invalid';
+}
+
+app.get('/network', function (req, res) {
+  var peer = req.socket.remoteAddress;
+  var trusted = req.app.get('trust proxy fn')(peer, 0);
+  var forwarded = req.get('X-Forwarded-Proto');
+  var client = req.ip;
+  res.render('network.ejs', {
+    peer: authConfiguration.isPlainIp(peer) ? peer : 'Invalid',
+    clientIp: authConfiguration.isPlainIp(client) ? client : 'Invalid',
+    trusted: trusted,
+    forwarded: forwarded === undefined ? 'Absent' :
+      forwarded.includes(',') ? 'Multiple values' : protocolLabel(forwarded),
+    protocol: protocolLabel(req.protocol),
+    secure: req.secure,
+    hsts: res.hasHeader('Strict-Transport-Security')
+  });
+});
+
 app.get('/import', function (req, res) {
   res.render('import.ejs', { result: null, error: null });
 });

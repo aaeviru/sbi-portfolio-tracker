@@ -190,6 +190,12 @@ npm start
 
 在可信代理上，用已验证的连接信息覆盖客户端传入的 `X-Forwarded-Proto`、`X-Forwarded-Host` 和 `X-Forwarded-For`。浏览器侧连接使用 HTTPS 时，把 `X-Forwarded-Proto` 设置为 `https`。登录和退出响应会带上 `Secure` Cookie 属性。如果应用看到的内网直连来源与可信代理地址不同，内网 HTTP 仍可使用。
 
+### 在现有代理后验证连接
+
+通过平时使用的 HTTPS 地址登录，打开 **Network**（`/network`）。无需开放 NAS 的公网直连端口。**TCP peer** 是 Node.js 看到的连接来源，可能是 Docker 网络地址。先确认该地址仅供反向代理使用，再把它加入 `SBI_TRUSTED_PROXY_IPS` 并重建容器。如果直连流量也显示为同一个地址，请先隔离代理的连接路径。
+
+重新登录后，检查 **Trusted proxy** 为 `Yes`、**Express protocol** 为 `HTTPS`、**Secure on new cookies** 为 `Yes`。`HTTPS (ignored)` 表示应用收到了协议标头，但未信任该连接来源。**HSTS on this response** 仅反映本次应用响应，未启用 HSTS 时显示 `Not sent` 属于正常情况。
+
 ### 表单安全与登录重试
 
 应用会自动在表单中加入隐藏字段 `_csrf`。每次 POST 都需要该字段和对应的浏览器 Cookie。上传时应先提交该字段，再提交 CSV 文件。切换登录会话后，如果旧表单返回 403，刷新页面再提交即可。

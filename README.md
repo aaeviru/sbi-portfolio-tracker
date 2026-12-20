@@ -190,6 +190,12 @@ Set `SBI_TRUSTED_PROXY_IPS` in the application environment to the proxy's source
 
 Configure the trusted proxy to overwrite incoming `X-Forwarded-Proto`, `X-Forwarded-Host`, and `X-Forwarded-For` headers with values from its verified connection path. Use `https` for `X-Forwarded-Proto` when the browser-facing connection uses HTTPS. Login and logout then set the `Secure` cookie attribute. Direct LAN HTTP still works when the application sees the client as a separate, untrusted peer.
 
+### Verify the connection through your existing proxy
+
+Sign in through your usual HTTPS address and open **Network** (`/network`). Keep direct public access to the NAS closed. **TCP peer** shows the address Node.js sees, which may be a Docker address. Verify that only the proxy uses this address before adding it to `SBI_TRUSTED_PROXY_IPS` and recreating the container. If direct traffic shares that address, isolate the proxy connection first.
+
+Sign in again and check for **Trusted proxy** `Yes`, **Express protocol** `HTTPS` and **Secure on new cookies** `Yes`. The value `HTTPS (ignored)` means the application received a protocol header from an untrusted peer. **HSTS on this response** describes the application response alone. Expect `Not sent` when HSTS is off.
+
 ### Form security and login retries
 
 Use the forms served by the app. Each POST needs the hidden `_csrf` field and the matching browser cookie. Uploads send this field before the CSV file. If a form returns 403 after a session change, reload the page before submitting again.
