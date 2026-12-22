@@ -139,6 +139,21 @@ async function main() {
   assert.strictEqual(page[0].sourceHash, 'same-row');
   assert.strictEqual(page[0].settlementAmount, 120000);
 
+  const mixed = [
+    ['2025/9/15', 'A'], ['2025-12-9T09:00:00', 'A'], ['2025/12/20', 'B'],
+    ['2025-12-20', 'A'], ['2025-12-09 12:01:00', 'Z'], ['2025-12-9T9:00:00', 'A']
+  ];
+  for (const [index, [tradeDateTime, symbol]] of mixed.entries()) {
+    const doc = { source: 'SBI', sourceHash: 'mix' + index, tradeDateTime, symbol };
+    await updateOne(txs, doc, { $set: doc }, { upsert: true });
+  }
+  const displayed = [];
+  for (const skip of [0, 3, 6]) {
+    const rows = await toArray(txs.find().sort({ tradeDateTime: -1, symbol: 1 }).skip(skip).limit(3));
+    displayed.push(...rows.map(row => row.sourceHash));
+  }
+  assert.deepStrictEqual(displayed, ['same-row', 'older-row', 'mix3', 'mix2', 'mix4', 'mix1', 'mix5', 'mix0']);
+
   var fx = {
     source: 'SBI_FX',
     sourceHash: 'fx-row',
