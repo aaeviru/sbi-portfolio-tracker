@@ -1,0 +1,41 @@
+<section class="receipts" aria-labelledby="last-import">
+  <div class="receipt-heading"><h2 id="last-import">Latest successful imports</h2><a href="/import">Refresh status</a></div>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Source</th><th>Imported (JST)</th><th>Latest in CSV</th><th>Added</th><th>Updated</th><th>Unchanged</th></tr></thead>
+      <tbody>
+        <% for (const [kind, label] of Object.entries(importSources)) {
+          const entry = receipts[kind]; %>
+          <tr>
+            <th scope="row"><%= label %></th>
+            <% if (entry) { %>
+              <td><%= new Date(entry.completedAt).toLocaleString('sv-SE', { timeZone: 'Asia/Tokyo' }) %></td>
+              <td><%= entry.latest || '—' %></td>
+              <td><% if (entry.inserted) { %><a href="/import?added=<%= entry.id %>#added" aria-label="Show <%= entry.inserted %> new records for <%= label %>"><%= entry.inserted %></a><% } else { %>0<% } %></td>
+              <td><%= entry.updated %></td><td><%= entry.unchanged %></td>
+            <% } else { %><td colspan="5" class="hint">No import tracked yet</td><% } %>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+  <p class="hint">Select an added count to review new records. Dates reflect the latest file per source. SBI may still be processing recent trades.</p>
+  <% if (selected) {
+    const entry = Object.values(receipts).find(item => item.details); %>
+    <div id="added">
+      <% if (entry) { %>
+        <h3><%= importSources[entry.kind] %> · <%= entry.inserted %> new</h3>
+        <div class="scroll"><table>
+          <thead><tr><th>Date</th><th>Instrument</th><th>Action</th><th>Quantity</th><th><%= entry.kind === 'fx' ? 'Total P/L' : 'Settlement' %></th></tr></thead>
+          <tbody>
+          <% for (const row of entry.details) { %>
+            <tr><td><%= row.date %></td><td><strong><%= row.symbol %></strong> <%= row.name %></td>
+              <td><%= row.action %></td><td><%= row.quantity?.toLocaleString('en-US', { maximumFractionDigits: 10 }) %></td><td><%= row.amount == null ? '—' : row.amount.toLocaleString('en-US', { maximumFractionDigits: 10 }) %> <%= row.currency %></td></tr>
+          <% } %>
+          </tbody>
+        </table></div>
+      <% } else { %><p>Only the latest import per source is available. Select a current count above.</p><% } %>
+      <a href="/import">Close details</a>
+    </div>
+  <% } %>
+</section>

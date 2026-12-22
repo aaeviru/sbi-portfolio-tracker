@@ -15,7 +15,8 @@ var buildCombinedSummaryPeriodDetail = combinedSummaryHistoryLib.buildCombinedSu
 var buildTradeChartData = require('./lib/tradeChart').buildTradeChartData;
 var attachPriceHistoryToTradeChartData = require('./lib/tradeChart').attachPriceHistoryToTradeChartData;
 var sortTradeChartAssetsBySummaryRows = require('./lib/tradeChart').sortTradeChartAssetsBySummaryRows;
-var withDb = require('./lib/db').withDb;
+const { withDb, DB_PATH } = require('./lib/db');
+const { sources: importSources } = require('./lib/importReceipts');
 var buildDailyReportSnapshot = require('./lib/dailyReport').buildDailyReportSnapshot;
 var dateDomains = require('./lib/dateDomains');
 var marketCalendars = require('./lib/marketCalendars');
@@ -651,13 +652,17 @@ function parseSbiDistributionCsv(buffer, sourceFile) {
 }
 
 function parseSbiCsv(buffer, sourceFile) {
+  return parseSbiUpload(buffer, sourceFile).docs;
+}
+
+function parseSbiUpload(buffer, sourceFile) {
   var text = decodeSbiCsv(buffer);
   var lines = text.split(/\r?\n/);
   var headerIndex = -1;
   var parser = 'DOMESTIC';
 
   if (findSbiDistributionHeaderIndex(lines) >= 0) {
-    return parseSbiDistributionText(text, sourceFile);
+    return { kind: 'dividends', docs: parseSbiDistributionText(text, sourceFile) };
   }
 
   for (var i = 0; i < lines.length; i++) {
@@ -832,7 +837,7 @@ function parseSbiCsv(buffer, sourceFile) {
     return 0;
   });
 
-  return docs;
+  return { kind: parser === 'FOREIGN_STOCK' ? 'us' : 'domestic', docs };
 }
 
 function parseFxCsv(buffer, sourceFile) {
@@ -3836,8 +3841,29 @@ app.get('/network', function (req, res) {
   });
 });
 
+function renderImport(res, result = null, selected = null) {
+  const receipts = {};
+  const render = () => res.render('import.ejs', {
+    result, error: null, receipts, importSources, selected
+  });
+  if (!fs.existsSync(DB_PATH)) return render();
+  withDb((err, db, close) => {
+    if (err) return res.status(500).send('Could not open import history.');
+    db.readImports(selected, (readError, rows) => {
+      close();
+      if (readError) return res.status(500).send('Could not read import history.');
+      for (const row of rows) {
+        const receipt = JSON.parse(row.summary);
+        if (row.details) receipt.details = JSON.parse(row.details);
+        receipts[receipt.kind] = receipt;
+      }
+      render();
+    });
+  });
+}
+
 app.get('/import', function (req, res) {
-  res.render('import.ejs', { result: null, error: null });
+  renderImport(res, null, typeof req.query.added === 'string' ? req.query.added : null);
 });
 
 function readCsvUpload(req, res, callback) {
@@ -3858,67 +3884,32 @@ function readCsvUpload(req, res, callback) {
   });
 }
 
-app.post('/import/sbi', function (req, res) {
+app.post(['/import/sbi', '/import/fx'], function (req, res) {
   readCsvUpload(req, res, function (buffer, sourceFile) {
-    var docs;
+    let upload;
     try {
-      docs = parseSbiCsv(buffer, sourceFile || 'sbi.csv');
-    } catch (parseErr) {
-      res.status(400).render('import.ejs', { result: null, error: parseErr.message });
-      return;
+      upload = req.path === '/import/fx'
+        ? { kind: 'fx', docs: parseFxCsv(buffer, sourceFile || 'fx.csv') }
+        : parseSbiUpload(buffer, sourceFile || 'sbi.csv');
+    } catch (error) {
+      return res.status(400).render('import.ejs', { result: null, error: error.message });
     }
-
-    withDb(function (dbErr, db, close) {
-      if (dbErr) {
-        res.status(500).render('import.ejs', { result: null, error: dbErr.message });
-        return;
-      }
-
-      importTransactions(db, docs, function (importErr, result) {
+    withDb(async (err, db, close) => {
+      if (err) return res.status(500).render('import.ejs', { result: null, error: err.message });
+      let result;
+      try {
+        result = await db.saveImport(upload.kind, upload.docs);
+      } catch (error) {
+        return res.status(500).render('import.ejs', { result: null, error: error.message });
+      } finally {
         close();
-        if (importErr) {
-          res.status(500).render('import.ejs', { result: null, error: importErr.message });
-          return;
-        }
-
-        startImportSplitScanJob(Object.keys(findFirstStockTradeDates(docs)));
-        result.label = 'SBI CSV';
-        result.link = '/transactions';
-        result.linkText = 'View imported transactions';
-        res.render('import.ejs', { result: result, error: null });
-      });
-    });
-  });
-});
-
-app.post('/import/fx', function (req, res) {
-  readCsvUpload(req, res, function (buffer, sourceFile) {
-    var docs;
-    try {
-      docs = parseFxCsv(buffer, sourceFile || 'fx.csv');
-    } catch (parseErr) {
-      res.status(400).render('import.ejs', { result: null, error: parseErr.message });
-      return;
-    }
-
-    withDb(function (dbErr, db, close) {
-      if (dbErr) {
-        res.status(500).render('import.ejs', { result: null, error: dbErr.message });
-        return;
       }
-
-      importFxTrades(db, docs, function (importErr, result) {
-        close();
-        if (importErr) {
-          res.status(500).render('import.ejs', { result: null, error: importErr.message });
-          return;
-        }
-
-        result.label = 'FX CSV';
-        result.link = '/summary';
-        result.linkText = 'View portfolio summary';
-        res.render('import.ejs', { result: result, error: null });
-      });
+      const fx = upload.kind === 'fx';
+      if (!fx) startImportSplitScanJob(Object.keys(findFirstStockTradeDates(upload.docs)));
+      result.label = fx ? 'FX CSV' : 'SBI CSV';
+      result.link = result.inserted ? '/import?added=' + result.id : '/import';
+      result.linkText = result.inserted ? 'View newly added records' : 'View import status';
+      renderImport(res, result);
     });
   });
 });
