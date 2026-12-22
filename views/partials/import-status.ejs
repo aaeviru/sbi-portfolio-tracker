@@ -1,5 +1,5 @@
 <section class="receipts" aria-labelledby="last-import">
-  <h2 id="last-import">Latest successful imports</h2>
+  <div class="receipt-heading"><h2 id="last-import">Latest successful imports</h2><a href="/import">Refresh status</a></div>
   <div class="scroll">
     <table>
       <thead><tr><th>Source</th><th>Imported (JST)</th><th>Latest in CSV</th><th>Added</th><th>Updated</th><th>Unchanged</th></tr></thead>
@@ -30,7 +30,7 @@
           <tbody>
           <% for (const row of entry.details) { %>
             <tr><td><%= row.date %></td><td><strong><%= row.symbol %></strong> <%= row.name %></td>
-              <td><%= row.action %></td><td><%= row.quantity %></td><td><%= row.amount ?? '—' %> <%= row.currency %></td></tr>
+              <td><%= row.action %></td><td><%= row.quantity?.toLocaleString('en-US', { maximumFractionDigits: 10 }) %></td><td><%= row.amount == null ? '—' : row.amount.toLocaleString('en-US', { maximumFractionDigits: 10 }) %> <%= row.currency %></td></tr>
           <% } %>
           </tbody>
         </table></div>

@@ -78,3 +78,7 @@ WHERE name = 'SBI_AUTH_PASSWORD';
 ```
 
 Restart with a valid `SBI_AUTH_PASSWORD` and sign in using that password. Keep the backup private.
+
+## CSV import receipts
+
+`import_receipts` keeps one row per source (domestic, us, fx, dividends). The summary and compact details of added records are replaced in the same transaction as the trade upserts. A new receipt ID prevents old links from opening a different import. Treat these details as private portfolio data. Reimporting original CSVs can rebuild positions but cannot reconstruct which records were new in a previous batch.

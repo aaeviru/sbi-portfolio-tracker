@@ -31,6 +31,12 @@ The app is built for personal analysis. It is not tax software and does not make
 - Show the application version in the navigation bar.
 - Review Yahoo Finance Japan stock-split notices on the Price Update page before applying them to portfolio calculations.
 
+## Reviewing CSV imports
+
+Open **Import** after uploading, or select **Refresh status** if the page was already open during an extension sync. For each of the four sources, **Imported (JST)** shows when Tracker last saved a file. **Latest in CSV** shows the latest date inside that file. SBI may publish more trades later.
+
+Select **Added** to inspect newly inserted rows, including older trades. A renamed, identical file counts as unchanged. A later successful import replaces the previous details for that source even if it adds zero rows. Tracking starts with the first upload after upgrading.
+
 ## Chrome extension
 
 [SBI Sync](extension/README.md) is an optional desktop Chrome extension for importing Japanese stocks and funds (including recurring purchases), US stocks, FX settlements and dividends. It uses the existing Tracker import forms. No Docker update is required.
