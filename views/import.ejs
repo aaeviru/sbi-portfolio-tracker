@@ -1,6 +1,7 @@
 <html>
 
 <head>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta charset="utf-8">
   <link rel="stylesheet" type="text/css" href="/menu.css">
   <script nonce="<%= cspNonce %>" type="text/javascript">
@@ -13,11 +14,21 @@
   </script>
   <style nonce="<%= cspNonce %>">
     .content {
-      max-width: 760px;
+      max-width: 980px;
       margin: 32px auto;
       font-family: sans-serif;
     }
 
+    .receipts { margin: 24px 0; }
+    .receipts h2 { font-size: 20px; }
+    .scroll { overflow-x: auto; }
+    .receipts table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+    .receipts th, .receipts td { padding: 12px 10px; text-align: left; white-space: nowrap; border-bottom: 1px solid #dee6ec; }
+    .receipts thead { background: #edf4f8; color: #29485c; }
+    .receipts a { color: #075985; font-weight: bold; }
+    .receipts td a { display: inline-block; padding: 4px 12px; background: #e0f2fe; border-radius: 5px; }
+    #added { padding: 0 14px 14px; border: 1px solid #c7d9e3; }
+    #added .scroll { margin-bottom: 14px; }
     .message {
       margin: 16px 0;
       padding: 12px;
@@ -61,12 +72,15 @@
         Imported <%= result.total %> rows from <%= result.label || 'CSV' %>.
         Inserted: <%= result.inserted %>.
         Updated: <%= result.updated %>.
+        <% if (result.unchanged != null) { %>Unchanged: <%= result.unchanged %>.<% } %>
         <% if (result.extra) { %>
           <br><%= result.extra %>.
         <% } %>
       </div>
       <p><a href="<%= result.link || '/transactions' %>"><%= result.linkText || 'View imported transactions' %></a></p>
     <% } %>
+
+    <% if (typeof receipts !== 'undefined') { %><%- include('partials/import-status'); %><% } %>
 
     <div class="import-card">
       <h2>Stock / Fund / US Stock CSV</h2>
