@@ -2,7 +2,7 @@
 
 [English](README.md) | [中文](README.zh.md) | [日本語](README.ja.md)
 
-[环境变量速查](#环境变量速查) · [设置](#设置) · [Docker](#docker) · [Chrome 插件](#chrome-插件) · [项目目录](#项目目录)
+[环境变量速查](#环境变量速查) · [设置](#设置) · [Docker](#docker) · [Chrome 插件](#chrome-插件) · [项目目录](#项目目录) · [网页偏好设置](#网页偏好设置)
 
 一个本地运行的 Node.js Web 应用，用来导入 SBI 证券 CSV 文件，并查看投资组合持仓、已实现/未实现盈亏、价格历史、FX 交易和黄金持仓。
 
@@ -134,6 +134,14 @@ data/sbi-portfolio-tracker.sqlite
 
 从源码运行时，先执行 `npm install`，再按[登录](#登录)中的示例设置凭据并执行 `npm start`。默认访问地址为 <http://localhost/>。
 
+## 网页偏好设置
+
+登录后打开 **Settings**（`/settings`）。全市场共用一套配色，影响盈亏、变动额和 MACD 柱。零值保持中性，买卖标记保留原色。
+
+每项单独保存，读取优先级为 **网页 → 环境变量 → 内置默认值**。点击 **Reset** 可移除对应的网页设置。新设置从下一次请求或任务开始生效，已打开的页面需要刷新。页面还可调整 J-Quants 与 OpenAI 密钥、日报模型、联网搜索工具、请求超时及历史行情更新限额。
+
+修改或重置密钥、登录密码、可信代理和 HSTS 主机名需要当前密码。改密会让所有登录会话失效。修改网络参数后请到 **Network** 核对。生产环境仍需有效的启动凭据。请将 `SBI_JWT_SECRET` 与数据库分开保管并保持稳定，更换后需要重新填写或重置网页保存的 API Key。详见[存储和恢复说明](docs/sqlite-storage.md#tracker-settings)。
+
 ## 环境变量速查
 
 **NAS 和 Docker 正常启动只需填写前两项。** 使用 HTTPS 反向代理时，还要设置 `SBI_TRUSTED_PROXY_IPS`。验证 HTTPS 前，先将 `SBI_HSTS_HOST` 留空。其余变量按需设置。
@@ -149,6 +157,7 @@ data/sbi-portfolio-tracker.sqlite
 | `SBI_TRUSTED_PROXY_IPS` | 不信任任何代理 | 填写 Node.js 实际看到的代理来源 IPv4 或 IPv6 地址，多个用逗号分隔。仅填写代理独占的地址。 |
 | `SBI_HSTS_HOST` | 关闭 | 验证 HTTPS 后可填写单个公网主机名，如 `portfolio.example.org`。生产环境中关闭本地专用模式后，仅对该主机的 HTTPS 响应生效。 |
 | `NODE_ENV` | 源码运行时未设置，Docker 为 `production` | HSTS 要求值为 `production`。 |
+| `SBI_GAIN_COLOR` | `green` | `green` 表示绿涨红跌，`red` 表示红涨绿跌。 |
 | `JQUANTS_API_KEY` | 未设置 | 获取分配给 J-Quants 的日本股票历史行情。缺少密钥时无法补齐这部分数据。 |
 | `PRICE_HISTORY_MAX_REQUESTS` | `40` | 每轮最多发起的历史行情区间请求数。全部更新时由所有资产共享。 |
 | `PRICE_HISTORY_MAX_DURATION_MS` | `600000`（10 分钟） | 每轮历史行情更新的时间上限，单位为毫秒。到期后停止发起新的区间请求。 |

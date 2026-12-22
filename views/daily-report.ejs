@@ -1,4 +1,4 @@
-<html>
+<html data-gains="<%= typeof redGains !== 'undefined' && redGains ? 'red' : 'green' %>">
 
 <head>
   <meta charset="utf-8">
@@ -97,9 +97,6 @@
       font-variant-numeric: tabular-nums;
     }
 
-    .negative {
-      color: #f00;
-    }
 
     .report {
       border: 1px solid #c7d9e3;
@@ -229,9 +226,9 @@
     <h2>Current Local Snapshot</h2>
     <div class="summary-grid">
       <div class="metric"><span>Market value</span><strong class="<%= snapshot.totals.marketValue < 0 ? 'negative' : '' %>" data-number="<%= snapshot.totals.marketValue %>"></strong></div>
-      <div class="metric"><span>Unrealized P/L</span><strong class="<%= snapshot.totals.unrealizedPl < 0 ? 'negative' : '' %>" data-number="<%= snapshot.totals.unrealizedPl %>"></strong></div>
-      <div class="metric"><span>Realized P/L</span><strong class="<%= snapshot.totals.realizedPl < 0 ? 'negative' : '' %>" data-number="<%= snapshot.totals.realizedPl %>"></strong></div>
-      <div class="metric"><span>Day P/L</span><strong class="<%= snapshot.totals.dayPl < 0 ? 'negative' : '' %>" data-number="<%= snapshot.totals.dayPl %>"></strong></div>
+      <div class="metric"><span>Unrealized P/L</span><strong class="<%= changeClass(snapshot.totals.unrealizedPl) %>" data-number="<%= snapshot.totals.unrealizedPl %>"></strong></div>
+      <div class="metric"><span>Realized P/L</span><strong class="<%= changeClass(snapshot.totals.realizedPl) %>" data-number="<%= snapshot.totals.realizedPl %>"></strong></div>
+      <div class="metric"><span>Day P/L</span><strong class="<%= changeClass(snapshot.totals.dayPl) %>" data-number="<%= snapshot.totals.dayPl %>"></strong></div>
       <div class="metric"><span>Active holdings</span><strong><%= snapshot.activeHoldingCount %></strong></div>
     </div>
 
@@ -272,8 +269,8 @@
             <td><%= snapshot.topHoldings[j].name %></td>
             <td><%= snapshot.topHoldings[j].assetClass %></td>
             <td class="number" data-number="<%= snapshot.topHoldings[j].marketValuePercent %>"></td>
-            <td class="number <%= snapshot.topHoldings[j].dayPl < 0 ? 'negative' : '' %>" data-number="<%= snapshot.topHoldings[j].dayPl %>"></td>
-            <td class="number <%= snapshot.topHoldings[j].totalPl < 0 ? 'negative' : '' %>" data-number="<%= snapshot.topHoldings[j].totalPl %>"></td>
+            <td class="number <%= changeClass(snapshot.topHoldings[j].dayPl) %>" data-number="<%= snapshot.topHoldings[j].dayPl %>"></td>
+            <td class="number <%= changeClass(snapshot.topHoldings[j].totalPl) %>" data-number="<%= snapshot.topHoldings[j].totalPl %>"></td>
           </tr>
         <% } %>
       </tbody>

@@ -2,7 +2,7 @@
 
 [English](README.md) | [中文](README.zh.md) | [日本語](README.ja.md)
 
-[Environment variables](#environment-variables) · [Setup](#setup) · [Docker](#docker) · [Chrome extension](#chrome-extension) · [Project layout](#project-layout)
+[Environment variables](#environment-variables) · [Setup](#setup) · [Docker](#docker) · [Chrome extension](#chrome-extension) · [Project layout](#project-layout) · [Tracker settings](#tracker-settings)
 
 A local Node.js web app for importing SBI Securities CSV files and reviewing portfolio positions, realized/unrealized P/L, price history, FX trades, and gold holdings.
 
@@ -134,6 +134,14 @@ The database file is ignored by Git.
 
 To run from source, install dependencies with `npm install`, then follow [Login](#login) to set credentials and run `npm start`. The default address is <http://localhost/>.
 
+## Tracker settings
+
+Open **Settings** (`/settings`) after login. The display preference applies across markets to P/L, changes and MACD bars. Zero is neutral. Buy and sell markers keep their original colors.
+
+Save one setting at a time. **Web → Environment → Default** shows the lookup order. **Reset** removes that web override. Changes apply on the next request or job. Reload open pages to see them. The page also controls J-Quants and OpenAI keys, the report model, web search tool, report timeout and price history budgets.
+
+Changing or resetting a key, password, proxy list or HSTS host requires the current Tracker password. Password changes sign everyone out. Verify proxy and HTTPS changes on **Network**. The server still requires valid startup credentials. Keep `SBI_JWT_SECRET` stable and separate from the database. After rotating it, replace or reset saved API keys. See [storage and recovery](docs/sqlite-storage.md#tracker-settings).
+
 ## Environment variables
 
 **Only the first two settings are required to start the app on a NAS or in Docker.** For an HTTPS reverse proxy, also set `SBI_TRUSTED_PROXY_IPS`. Leave `SBI_HSTS_HOST` unset until you verify HTTPS. All other settings are optional.
@@ -149,6 +157,7 @@ To run from source, install dependencies with `npm install`, then follow [Login]
 | `SBI_TRUSTED_PROXY_IPS` | No trusted proxies | Comma-separated IPv4 or IPv6 source addresses seen by Node.js. Include only addresses used exclusively by your proxies. |
 | `SBI_HSTS_HOST` | Off | After verifying HTTPS, set one public hostname such as `portfolio.example.org`. Applies only to HTTPS responses for that host in production with local-only mode off. |
 | `NODE_ENV` | Unset from source, `production` in Docker | HSTS requires `production`. |
+| `SBI_GAIN_COLOR` | `green` | `green` for green gains and red losses, or `red` for the reverse. |
 | `JQUANTS_API_KEY` | Unset | Required to fetch missing Japanese stock history in the date ranges assigned to J-Quants. |
 | `PRICE_HISTORY_MAX_REQUESTS` | `40` | Maximum history range requests per refresh. Update All shares this limit across assets. |
 | `PRICE_HISTORY_MAX_DURATION_MS` | `600000` (10 minutes) | Time limit in milliseconds per refresh. After the deadline, the app skips any remaining history ranges. |

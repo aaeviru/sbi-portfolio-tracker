@@ -1,4 +1,4 @@
-<html>
+<html data-gains="<%= typeof redGains !== 'undefined' && redGains ? 'red' : 'green' %>">
 
 <head>
   <meta charset="utf-8">
@@ -63,9 +63,6 @@
       font-variant-numeric: tabular-nums;
     }
 
-    .negative {
-      color: #f00;
-    }
 
     .warning {
       color: #9b5b00;
@@ -192,23 +189,23 @@
       </div>
       <div class="total-item">
         Portfolio Total P/L:
-        <strong class="<%= combinedTotals.portfolioTotalPl < 0 ? 'negative' : '' %>" data-number="<%= combinedTotals.portfolioTotalPl %>"></strong>
+        <strong class="<%= changeClass(combinedTotals.portfolioTotalPl) %>" data-number="<%= combinedTotals.portfolioTotalPl %>"></strong>
       </div>
       <div class="total-item">
         Portfolio Day P/L:
-        <strong class="<%= combinedTotals.portfolioDayPl < 0 ? 'negative' : '' %>" data-number="<%= combinedTotals.portfolioDayPl %>"></strong>
+        <strong class="<%= changeClass(combinedTotals.portfolioDayPl) %>" data-number="<%= combinedTotals.portfolioDayPl %>"></strong>
       </div>
       <div class="total-item">
         FX Total P/L:
-        <strong class="<%= combinedTotals.fxTotalPl < 0 ? 'negative' : '' %>" data-number="<%= combinedTotals.fxTotalPl %>"></strong>
+        <strong class="<%= changeClass(combinedTotals.fxTotalPl) %>" data-number="<%= combinedTotals.fxTotalPl %>"></strong>
       </div>
       <div class="total-item">
         Combined Realized P/L:
-        <strong class="<%= combinedTotals.combinedRealizedPl < 0 ? 'negative' : '' %>" data-number="<%= combinedTotals.combinedRealizedPl %>"></strong>
+        <strong class="<%= changeClass(combinedTotals.combinedRealizedPl) %>" data-number="<%= combinedTotals.combinedRealizedPl %>"></strong>
       </div>
       <div class="total-item">
         Combined Total P/L:
-        <strong class="<%= combinedTotals.combinedTotalPl < 0 ? 'negative' : '' %>" data-number="<%= combinedTotals.combinedTotalPl %>"></strong>
+        <strong class="<%= changeClass(combinedTotals.combinedTotalPl) %>" data-number="<%= combinedTotals.combinedTotalPl %>"></strong>
       </div>
     </div>
     <h2>Portfolio Summary</h2>
@@ -219,19 +216,19 @@
       </div>
       <div class="total-item">
         Unrealized P/L:
-        <strong class="<%= totals.unrealizedPl < 0 ? 'negative' : '' %>" data-number="<%= totals.unrealizedPl %>"></strong>
+        <strong class="<%= changeClass(totals.unrealizedPl) %>" data-number="<%= totals.unrealizedPl %>"></strong>
       </div>
       <div class="total-item">
         Realized P/L:
-        <strong class="<%= totals.realizedPl < 0 ? 'negative' : '' %>" data-number="<%= totals.realizedPl %>"></strong>
+        <strong class="<%= changeClass(totals.realizedPl) %>" data-number="<%= totals.realizedPl %>"></strong>
       </div>
       <div class="total-item">
         Total P/L:
-        <strong class="<%= totals.totalPl < 0 ? 'negative' : '' %>" data-number="<%= totals.totalPl %>"></strong>
+        <strong class="<%= changeClass(totals.totalPl) %>" data-number="<%= totals.totalPl %>"></strong>
       </div>
       <div class="total-item">
         Day P/L:
-        <strong class="<%= totals.dayPl < 0 ? 'negative' : '' %>" data-number="<%= totals.dayPl %>"></strong>
+        <strong class="<%= changeClass(totals.dayPl) %>" data-number="<%= totals.dayPl %>"></strong>
       </div>
     </div>
     <div class="table-scroll">
@@ -315,30 +312,30 @@
                   : <%= listitem[i].priceFetchError %>
                 <% } %>
               </td>
-              <td class="number <%= listitem[i].fifoRealizedPl < 0 ? 'negative' : '' %>" data-number="<%= listitem[i].fifoRealizedPl %>"></td>
-              <td class="number <%= listitem[i].incomeAmount < 0 ? 'negative' : '' %>" title="Dividend: <%= listitem[i].dividendIncome || 0 %>, Distribution: <%= listitem[i].distributionIncome || 0 %>" data-number="<%= listitem[i].incomeAmount || 0 %>"></td>
+              <td class="number <%= changeClass(listitem[i].fifoRealizedPl) %>" data-number="<%= listitem[i].fifoRealizedPl %>"></td>
+              <td class="number <%= changeClass(listitem[i].incomeAmount) %>" title="Dividend: <%= listitem[i].dividendIncome || 0 %>, Distribution: <%= listitem[i].distributionIncome || 0 %>" data-number="<%= listitem[i].incomeAmount || 0 %>"></td>
               <% if (listitem[i].unrealizedPl != null) { %>
-                <td class="number <%= listitem[i].unrealizedPl < 0 ? 'negative' : '' %>" data-number="<%= listitem[i].unrealizedPl %>"></td>
+                <td class="number <%= changeClass(listitem[i].unrealizedPl) %>" data-number="<%= listitem[i].unrealizedPl %>"></td>
               <% } else { %>
                 <td class="number">-</td>
               <% } %>
               <% if (listitem[i].unrealizedPlPercent != null) { %>
-                <td class="number <%= listitem[i].unrealizedPlPercent < 0 ? 'negative' : '' %>" data-number="<%= listitem[i].unrealizedPlPercent %>"></td>
+                <td class="number <%= changeClass(listitem[i].unrealizedPlPercent) %>" data-number="<%= listitem[i].unrealizedPlPercent %>"></td>
               <% } else { %>
                 <td class="number">-</td>
               <% } %>
               <% if (listitem[i].dayPl != null) { %>
-                <td class="number <%= listitem[i].dayPl < 0 ? 'negative' : '' %>" title="Previous market value: <%= listitem[i].previousMarketValue %>" data-number="<%= listitem[i].dayPl %>"></td>
+                <td class="number <%= changeClass(listitem[i].dayPl) %>" title="Previous market value: <%= listitem[i].previousMarketValue %>" data-number="<%= listitem[i].dayPl %>"></td>
               <% } else { %>
                 <td class="number">-</td>
               <% } %>
               <% if (listitem[i].dayPlPercent != null) { %>
-                <td class="number <%= listitem[i].dayPlPercent < 0 ? 'negative' : '' %>" data-number="<%= listitem[i].dayPlPercent %>"></td>
+                <td class="number <%= changeClass(listitem[i].dayPlPercent) %>" data-number="<%= listitem[i].dayPlPercent %>"></td>
               <% } else { %>
                 <td class="number">-</td>
               <% } %>
               <% if (listitem[i].totalPl != null) { %>
-                <td class="number <%= listitem[i].totalPl < 0 ? 'negative' : '' %>" data-number="<%= listitem[i].totalPl %>"></td>
+                <td class="number <%= changeClass(listitem[i].totalPl) %>" data-number="<%= listitem[i].totalPl %>"></td>
               <% } else { %>
                 <td class="number">-</td>
               <% } %>
@@ -365,15 +362,15 @@
     <div class="totals">
       <div class="total-item">
         FX Swap:
-        <strong class="<%= fxSummary.totals.realizedSwap < 0 ? 'negative' : '' %>" data-number="<%= fxSummary.totals.realizedSwap %>"></strong>
+        <strong class="<%= changeClass(fxSummary.totals.realizedSwap) %>" data-number="<%= fxSummary.totals.realizedSwap %>"></strong>
       </div>
       <div class="total-item">
         FX Realized P/L:
-        <strong class="<%= fxSummary.totals.realizedPl < 0 ? 'negative' : '' %>" data-number="<%= fxSummary.totals.realizedPl %>"></strong>
+        <strong class="<%= changeClass(fxSummary.totals.realizedPl) %>" data-number="<%= fxSummary.totals.realizedPl %>"></strong>
       </div>
       <div class="total-item">
         FX Total P/L:
-        <strong class="<%= fxSummary.totals.totalPl < 0 ? 'negative' : '' %>" data-number="<%= fxSummary.totals.totalPl %>"></strong>
+        <strong class="<%= changeClass(fxSummary.totals.totalPl) %>" data-number="<%= fxSummary.totals.totalPl %>"></strong>
       </div>
     </div>
     <table>
@@ -397,9 +394,9 @@
             <td class="number" data-number="<%= fxSummary.rows[j].openQty %>"></td>
             <td class="number" data-number="<%= fxSummary.rows[j].settlementQty %>"></td>
             <td class="number" data-number="<%= fxSummary.rows[j].deliveryQty %>"></td>
-            <td class="number <%= fxSummary.rows[j].realizedSwap < 0 ? 'negative' : '' %>" data-number="<%= fxSummary.rows[j].realizedSwap %>"></td>
-            <td class="number <%= fxSummary.rows[j].realizedPl < 0 ? 'negative' : '' %>" data-number="<%= fxSummary.rows[j].realizedPl %>"></td>
-            <td class="number <%= fxSummary.rows[j].totalPl < 0 ? 'negative' : '' %>" data-number="<%= fxSummary.rows[j].totalPl %>"></td>
+            <td class="number <%= changeClass(fxSummary.rows[j].realizedSwap) %>" data-number="<%= fxSummary.rows[j].realizedSwap %>"></td>
+            <td class="number <%= changeClass(fxSummary.rows[j].realizedPl) %>" data-number="<%= fxSummary.rows[j].realizedPl %>"></td>
+            <td class="number <%= changeClass(fxSummary.rows[j].totalPl) %>" data-number="<%= fxSummary.rows[j].totalPl %>"></td>
           </tr>
         <% } %>
       </tbody>

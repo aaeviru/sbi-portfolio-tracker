@@ -63,3 +63,18 @@ This makes same-day buy/sell rows sort in calculation-friendly order.
 ## Fresh Start
 
 There is no MongoDB migration. CSV files are the source of truth, so a user can delete the SQLite file and re-import original CSV files.
+
+## Tracker settings
+
+A single Tracker process loads the `app_settings` table on the first request. Each authenticated form submission replaces a single row. The running process updates its cache after the write succeeds. Do not share one database between multiple running Tracker instances.
+
+Each setting uses the saved value first, then the environment, then the default. A reset stores a null value. The password row retains a session revision even after a reset to prevent old cookies from becoming valid again. Password overrides store a salted scrypt verifier. API key overrides use AES-256-GCM with a key derived from `SBI_JWT_SECRET` using HKDF. Back up the secret separately. If it changes, a saved API key becomes unavailable until you replace it or reset the override.
+
+Use **Settings → Reset** while signed in to restore a setting from the environment. If you lose access to the web password, the server administrator can stop Tracker, back up the SQLite database and use a local SQLite client to run the following on that database. This resets only the web password and invalidates previous login sessions.
+
+```sql
+UPDATE app_settings SET value = NULL, revision = lower(hex(randomblob(16)))
+WHERE name = 'SBI_AUTH_PASSWORD';
+```
+
+Restart with a valid `SBI_AUTH_PASSWORD` and sign in using that password. Keep the backup private.

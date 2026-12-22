@@ -1,5 +1,6 @@
 var express = require('express');
 var csrf = require('./lib/csrf');
+var settings = require('./lib/settings');
 var loginLimit = require('./lib/loginLimit');
 var fs = require('fs');
 var path = require('path')
@@ -53,8 +54,30 @@ var priceRefreshJob = {
 app.set('view engine', 'ejs');
 app.set('trust proxy', authConfiguration.loadTrustedProxyIps(process.env.SBI_TRUSTED_PROXY_IPS));
 app.locals.appVersion = APP_VERSION;
+app.locals.changeClass = function (value) {
+  return value < 0 ? 'negative' : value > 0 ? 'positive' : '';
+};
 app.disable('x-powered-by');
-app.use(require('./lib/securityHeaders')(process.env));
+var securityHeaders = require('./lib/securityHeaders');
+var activeHeaders;
+function refreshSettings() {
+  app.set('trust proxy', authConfiguration.loadTrustedProxyIps(settings.get('SBI_TRUSTED_PROXY_IPS')));
+  activeHeaders = securityHeaders({
+    NODE_ENV: process.env.NODE_ENV, SBI_LOCAL_ONLY: process.env.SBI_LOCAL_ONLY,
+    SBI_HSTS_HOST: settings.get('SBI_HSTS_HOST')
+  });
+}
+
+app.use(async function (req, res, next) {
+  try {
+    await settings.initialize();
+    if (!activeHeaders) refreshSettings();
+    res.locals.redGains = settings.get('SBI_GAIN_COLOR') === 'red';
+    activeHeaders(req, res, next);
+  } catch {
+    res.status(503).send('Unable to load application settings.');
+  }
+});
 app.get('/menu.css', function (req, res) {
   res.sendFile('menu.css', { root: path.join(__dirname, 'public') });
 });
@@ -151,6 +174,7 @@ function makeAuthToken() {
   var now = Math.floor(Date.now() / 1000);
   return signJwt({
     sub: 'sbi-local-user',
+    revision: settings.revision(),
     jti: crypto.randomBytes(16).toString('hex'),
     iat: now,
     exp: now + JWT_MAX_AGE_SECONDS
@@ -180,7 +204,9 @@ app.use(function (req, res, next) {
   var cookies = parseCookies(req.headers.cookie);
   var secret = getAuthConfig().jwtSecret;
   var session = cookies[AUTH_COOKIE_NAME];
-  if (verifyJwt(session, secret)) {
+  var verified = verifyJwt(session, secret);
+  if (verified && (verified.revision || '') === settings.revision()) {
+    req.sessionRevision = settings.revision();
     req.authenticated = true;
     res.locals.csrfToken = csrf.token(session, secret);
   } else if (/^[a-f0-9]{64}$/.test(cookies[LOGIN_COOKIE_NAME])) {
@@ -209,9 +235,7 @@ app.post('/login', csrf.protect, function (req, res) {
   var nextPath = normalizeNextPath(req.body.next);
   var result = loginLimit.check(req.ip, function () {
     if (typeof req.body.password !== 'string') return false;
-    var expected = Buffer.from(getAuthConfig().password);
-    var actual = Buffer.from(cleanCsvValue(req.body.password));
-    return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+    return settings.passwordMatches(req.body.password, getAuthConfig().password);
   });
   if (result.retryAfter) {
     res.set('Retry-After', String(result.retryAfter));
@@ -236,6 +260,43 @@ app.use(function (req, res, next) {
 
 app.post(['/import/sbi', '/import/fx', '/import/gold'], csrf.parseCsvUpload);
 app.use(csrf.protect);
+
+function renderSettings(res, error, saved) {
+  res.render('settings.ejs', {
+    fields: settings.describe(), error: error, saved: saved,
+    hstsEnabled: process.env.NODE_ENV === 'production' && process.env.SBI_LOCAL_ONLY !== 'true'
+  });
+}
+
+app.get('/settings', function (req, res) {
+  renderSettings(res, '', req.query.saved === '1');
+});
+
+app.post('/settings', async function (req, res) {
+  var { name, action, value, currentPassword, confirmPassword } = req.body;
+  if (typeof name !== 'string') return res.sendStatus(400);
+  if (settings.protected(name)) {
+    var result = loginLimit.check(req.ip, function () {
+      return settings.passwordMatches(currentPassword, getAuthConfig().password);
+    });
+    if (result.retryAfter) return res.set('Retry-After', String(result.retryAfter)).sendStatus(429);
+    if (!result.ok) return renderSettings(res.status(403), 'Check your current password.', false);
+  }
+  if (name === 'SBI_AUTH_PASSWORD' && action === 'save' && value !== confirmPassword) {
+    return renderSettings(res.status(400), 'The new passwords must match.', false);
+  }
+  try {
+    await settings.save(name, action, value, getAuthConfig(), req.sessionRevision);
+    refreshSettings();
+  } catch (err) {
+    return renderSettings(res.status(400), err.code ? 'Unable to save this setting.' : err.message, false);
+  }
+  if (name === 'SBI_AUTH_PASSWORD') {
+    setCookie(req, res, AUTH_COOKIE_NAME, '', 0);
+    return res.redirect(303, '/login?next=/settings');
+  }
+  res.redirect(303, '/settings?saved=1#' + name);
+});
 
 app.post('/logout', function (req, res) {
   setCookie(req, res, AUTH_COOKIE_NAME, '', 0);
@@ -1845,7 +1906,7 @@ function fetchJQuantsText(url, apiKey, callback) {
 }
 
 function fetchJQuantsDailyPriceHistory(asset, startDate, endDate, callback) {
-  var apiKey = process.env.JQUANTS_API_KEY;
+  var apiKey = settings.get('JQUANTS_API_KEY');
   if (!apiKey) {
     callback(new Error('JQUANTS_API_KEY is not configured'));
     return;
@@ -2816,8 +2877,8 @@ function refreshAssetPriceHistory(db, asset, options, callback) {
   var targetStartDate = getPriceHistoryTargetStartDate(asset.priceHistoryStartDate, reportDate);
   var sourceRanges = getPriceHistorySourceRanges(asset, reportDate, targetStartDate, historyEndLimit);
   var budget = options.budget || {
-    remaining: Number(process.env.PRICE_HISTORY_MAX_REQUESTS || 40),
-    deadline: Date.now() + Number(process.env.PRICE_HISTORY_MAX_DURATION_MS || 10 * 60 * 1000)
+    remaining: Number(settings.get('PRICE_HISTORY_MAX_REQUESTS')),
+    deadline: Date.now() + Number(settings.get('PRICE_HISTORY_MAX_DURATION_MS'))
   };
   var requestCount = 0;
   var inserted = 0;
@@ -3435,8 +3496,8 @@ function refreshAssetPrices(db, assets, callback) {
   var results = [];
   var delayMs = 800;
   var historyBudget = {
-    remaining: Number(process.env.PRICE_HISTORY_MAX_REQUESTS || 40),
-    deadline: Date.now() + Number(process.env.PRICE_HISTORY_MAX_DURATION_MS || 10 * 60 * 1000),
+    remaining: Number(settings.get('PRICE_HISTORY_MAX_REQUESTS')),
+    deadline: Date.now() + Number(settings.get('PRICE_HISTORY_MAX_DURATION_MS')),
     requests: 0,
     forceRetry: !!priceRefreshJob.targetSymbol
   };
@@ -4232,7 +4293,7 @@ function renderDailyReportPage(req, res, options) {
           chatGptPromptJa: buildJapaneseChatGptReportPrompt(options.snapshot || snapshot),
           error: options.error || req.query.error || '',
           message: options.message || req.query.message || '',
-          hasOpenAiKey: !!process.env.OPENAI_API_KEY
+          hasOpenAiKey: !!settings.get('OPENAI_API_KEY')
         });
       });
     });

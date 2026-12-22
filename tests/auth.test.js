@@ -10,7 +10,7 @@ var productionAuth = {
   SBI_AUTH_PASSWORD: 'production-password',
   SBI_JWT_SECRET: 'production-jwt-secret-that-is-long-enough'
 };
-Object.assign(process.env, productionAuth, { SBI_TRUSTED_PROXY_IPS: '2001:db8::10, 192.0.2.10' });
+Object.assign(process.env, productionAuth, { SBI_PORTFOLIO_DB_PATH: ':memory:', SBI_TRUSTED_PROXY_IPS: '2001:db8::10, 192.0.2.10' });
 
 var app = require('../app');
 
