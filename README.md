@@ -47,6 +47,14 @@ Select **Added** to inspect newly inserted rows, including older trades. A renam
 
 SBI sets the date ranges. Dividends default to the current month. If a batch stalls, check the affected SBI tab for a blocked popup. Allow popups only for that SBI host and retry the failed source.
 
+## Version 0.4.0
+
+- Review each source’s latest CSV import, open the newly added rows, and distinguish changes from unchanged repeats. Transactions now sort mixed date formats correctly across pages.
+- Use Settings to switch gain colors across all markets and manage API credentials, report options, history limits and security settings. Network shows how Tracker interprets proxy and HTTPS headers.
+- Adds CSRF protection, login throttling, security headers and more reliable Yahoo price refreshes. The optional SBI Sync Chrome extension is installed separately.
+
+Before upgrading, back up SQLite and keep the existing `/app/data` mount, `SBI_AUTH_PASSWORD` and `SBI_JWT_SECRET`. Saved web settings take precedence over environment values. Reset a field to restore its environment value. Import tracking starts with the next upload.
+
 ## Version 0.3.0
 
 This release adds a reviewable Japanese stock-split workflow and fixes trade charts after a confirmed split:
