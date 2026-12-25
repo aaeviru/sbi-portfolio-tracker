@@ -396,7 +396,7 @@ A Yahoo event appears as **Pending** in the Stock split events panel on `/prices
 
 Expected history dates exclude weekends and known Japanese/US market holidays. The Price Update table shows the provider price date, completed-history range, live snapshot date, pending session count, next retry, and the persisted coverage intervals.
 
-For US stocks, chart comparison dates are shifted to the US market date when needed, while the original SBI transaction date remains visible in tables.
+For US stocks, a marker uses the most recent available completed US trading candle strictly before the SBI domestic trade date. Snapshots, weekends and known exchange holidays are excluded. If no eligible candle exists, the marker keeps the SBI date. This is a display approximation when history is incomplete. The original transaction and its import identity stay unchanged.
 
 Day P/L compares the current JPY market value with the previous saved price-history date. This avoids fake blanks around weekends, holidays, and delayed fund NAV dates.
 
