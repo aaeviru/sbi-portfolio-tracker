@@ -452,7 +452,7 @@ X 轴可以按周、月或年显示标签。范围小于全部数据时，可以
 | [`lib/`](lib/) | SQLite 存储、持仓与盈亏计算、行情和认证模块。 |
 | [`views/`](views/) | EJS 页面模板和共用组件。 |
 | [`public/`](public/) | 导航菜单样式等静态资源。 |
-| [`docs/`](docs/) | 需求、分析规则和 SQLite 存储说明。 |
+| [`docs/`](docs/) | 需求、分析规则和 SQLite 存储说明。 [验收与发布流程](docs/release-workflow.md) |
 | [`scripts/`](scripts/) | 价格历史分析、数据库修复和 Linux 运行环境检查脚本。 |
 | [`tests/`](tests/) | 应用测试、插件浏览器测试、辅助工具和模拟数据。 |
 | [`.devcontainer/`](.devcontainer/) | 开发容器配置和初始化脚本。 |
