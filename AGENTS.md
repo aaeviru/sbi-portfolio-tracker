@@ -68,3 +68,7 @@ Create tests for:
 - Do not rely only on TradingView/Portseido compatibility.
 - Do not assume Yahoo Finance Japan scraping is always stable.
 - Do not make tax-reporting claims. Calculations are for personal analysis only.
+
+## Pull requests and releases
+
+Follow [the sbi-portfolio-tracker workflow](docs/release-workflow.md). Default to a regular PR when only the merge decision remains. Reserve drafts for early feedback or coordination.

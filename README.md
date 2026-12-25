@@ -449,7 +449,7 @@ Indicators are calculated locally from saved daily closing prices. Values remain
 | [`lib/`](lib/) | SQLite storage, portfolio calculations, pricing and authentication. |
 | [`views/`](views/) | EJS page templates and shared partials. |
 | [`public/`](public/) | Static assets such as the navigation stylesheet. |
-| [`docs/`](docs/) | Requirements, analysis rules and SQLite storage notes. |
+| [`docs/`](docs/) | Requirements, analysis rules and SQLite storage notes. [Review and release workflow](docs/release-workflow.md) |
 | [`scripts/`](scripts/) | Price history analysis, database repairs and Linux runtime checks. |
 | [`tests/`](tests/) | Application tests, browser test, helpers and synthetic fixtures. |
 | [`.devcontainer/`](.devcontainer/) | Development container configuration and setup. |
