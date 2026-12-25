@@ -156,6 +156,12 @@ data/sbi-portfolio-tracker.sqlite
 
 修改或重置密钥、登录密码、可信代理和 HSTS 主机名需要当前密码。改密会让所有登录会话失效。修改网络参数后请到 **Network** 核对。生产环境仍需有效的启动凭据。请将 `SBI_JWT_SECRET` 与数据库分开保管并保持稳定，更换后需要重新填写或重置网页保存的 API Key。详见[存储和恢复说明](docs/sqlite-storage.md#tracker-settings)。
 
+### 交易日历对照
+
+登录后打开 **Settings → Market calendars → Calendar status and differences**（`/calendar`）。默认的 **Compare** 每周读取 JPX、NYSE 和 Nasdaq 公开日历，计算仍沿用本地规则。建议观察几轮，核对覆盖年份、同步时间、连续成功和失败次数，以及提前收盘等差异。两家美国交易所的差异日期可能重叠。系统不会自动切换到 **Official**。
+
+**Official** 对日本股票使用 JPX 日历，美股要求 NYSE 和 Nasdaq 当日数据一致。没有覆盖、结果冲突或数据已满 14 天时回退到本地规则。基金、黄金和 FX 沿用原日历。失败后保留 SQLite 中上次成功的数据，一天后重试。选择 **Local** 即可停止日历请求。不会发送券商凭据或持仓数据，切换无需重启 Docker。
+
 ## 环境变量速查
 
 **NAS 和 Docker 正常启动只需填写前两项。** 使用 HTTPS 反向代理时，还要设置 `SBI_TRUSTED_PROXY_IPS`。验证 HTTPS 前，先将 `SBI_HSTS_HOST` 留空。其余变量按需设置。
@@ -172,6 +178,7 @@ data/sbi-portfolio-tracker.sqlite
 | `SBI_HSTS_HOST` | 关闭 | 验证 HTTPS 后可填写单个公网主机名，如 `portfolio.example.org`。生产环境中关闭本地专用模式后，仅对该主机的 HTTPS 响应生效。 |
 | `NODE_ENV` | 源码运行时未设置，Docker 为 `production` | HSTS 要求值为 `production`。 |
 | `SBI_GAIN_COLOR` | `green` | `green` 表示绿涨红跌，`red` 表示红涨绿跌。 |
+| `SBI_CALENDAR_MODE` | `compare` | 日股和美股日历模式，可选 `local`、`compare`、`official`。 |
 | `JQUANTS_API_KEY` | 未设置 | 获取分配给 J-Quants 的日本股票历史行情。缺少密钥时无法补齐这部分数据。 |
 | `PRICE_HISTORY_MAX_REQUESTS` | `40` | 每轮最多发起的历史行情区间请求数。全部更新时由所有资产共享。 |
 | `PRICE_HISTORY_MAX_DURATION_MS` | `600000`（10 分钟） | 每轮历史行情更新的时间上限，单位为毫秒。到期后停止发起新的区间请求。 |

@@ -156,6 +156,12 @@ Save one setting at a time. **Web → Environment → Default** shows the lookup
 
 Changing or resetting a key, password, proxy list or HSTS host requires the current Tracker password. Password changes sign everyone out. Verify proxy and HTTPS changes on **Network**. The server still requires valid startup credentials. Keep `SBI_JWT_SECRET` stable and separate from the database. After rotating it, replace or reset saved API keys. See [storage and recovery](docs/sqlite-storage.md#tracker-settings).
 
+### Market calendar comparison
+
+Open **Settings → Market calendars → Calendar status and differences** (`/calendar`). **Compare** uses local rules for every decision and checks the public JPX, NYSE and Nasdaq pages weekly. Review coverage, timestamps, success and failure streaks and differences over several refreshes. Counts include early closes and can overlap between US exchanges. Switching to **Official** is always manual.
+
+**Official** uses JPX for Japanese stocks. US stocks require agreement between NYSE and Nasdaq on the same date. Missing coverage, conflicts and data aged 14 days or more fall back to local rules. Funds, gold and FX keep their existing calendars. Failed downloads retry after one day and leave the last valid SQLite snapshot intact. Select **Local** to disable calendar requests. No brokerage credentials or portfolio data are sent. Changes take effect without restarting Docker.
+
 ## Environment variables
 
 **Only the first two settings are required to start the app on a NAS or in Docker.** For an HTTPS reverse proxy, also set `SBI_TRUSTED_PROXY_IPS`. Leave `SBI_HSTS_HOST` unset until you verify HTTPS. All other settings are optional.
@@ -172,6 +178,7 @@ Changing or resetting a key, password, proxy list or HSTS host requires the curr
 | `SBI_HSTS_HOST` | Off | After verifying HTTPS, set one public hostname such as `portfolio.example.org`. Applies only to HTTPS responses for that host in production with local-only mode off. |
 | `NODE_ENV` | Unset from source, `production` in Docker | HSTS requires `production`. |
 | `SBI_GAIN_COLOR` | `green` | `green` for green gains and red losses, or `red` for the reverse. |
+| `SBI_CALENDAR_MODE` | `compare` | Calendar mode for JP and US stocks. Use `local`, `compare` or `official`. |
 | `JQUANTS_API_KEY` | Unset | Required to fetch missing Japanese stock history in the date ranges assigned to J-Quants. |
 | `PRICE_HISTORY_MAX_REQUESTS` | `40` | Maximum history range requests per refresh. Update All shares this limit across assets. |
 | `PRICE_HISTORY_MAX_DURATION_MS` | `600000` (10 minutes) | Time limit in milliseconds per refresh. After the deadline, the app skips any remaining history ranges. |

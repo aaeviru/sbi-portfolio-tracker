@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Market calendars · SBI Portfolio Tracker</title>
+  <link rel="stylesheet" href="/menu.css">
+  <style nonce="<%= cspNonce %>">
+    #settings a { background:#2f6f91 }
+    main { max-width:980px; margin:32px auto; padding:0 14px; font:15px/1.5 system-ui,sans-serif; color:#182b36 }
+    h1 { margin:4px 0; font-size:28px }
+    h2 { margin:0; font-size:19px }
+    p { margin:6px 0; color:#486071 }
+    a { color:#185b80 }
+    header, .line { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:center }
+    button { background:#215e7e; color:white; font:600 14px system-ui; border:0; padding:11px 16px; border-radius:6px; cursor:pointer }
+    aside { margin:18px 0; background:#edf5fa; border-left:4px solid #2f6f91; padding:12px 16px }
+    .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr)); gap:14px; margin:20px 0 }
+    article, details { border:1px solid #cbdbe4; border-radius:9px; padding:16px }
+    .badge { background:#e9eff3; color:#3e586a; font-size:13px; font-weight:600; padding:3px 9px; border-radius:12px }
+    .ok { background:#e1f4ed; color:#135745 }
+    .warn { color:#8b4212; background:#fff0da }
+    dl { font-size:14px; margin:14px 0; font-variant-numeric:tabular-nums }
+    dt { color:#49616e }
+    dd { margin:0; font-weight:550 }
+    dl div { display:flex; gap:6px; justify-content:space-between; flex-wrap:wrap; padding:5px 0; border-bottom:1px solid #eef2f5 }
+    details { margin:10px 0; padding:12px 16px }
+    summary { cursor:pointer; font-weight:600 }
+    table { width:100%; border-collapse:collapse; margin:10px 0; text-align:left; font-size:14px }
+    td,th { border-bottom:1px solid #e1e9ef; padding:8px 4px }
+    small { display:block; color:#526778; margin-top:8px }
+    .count { font-size:16px; font-weight:650 }
+  </style>
+</head>
+<body>
+  <%- include('partials/menu') %>
+  <% const stamp = t => t ? new Date(t).toLocaleString('sv-SE', {timeZone:'Asia/Tokyo'}) : '—'; %>
+  <main>
+    <a href="/settings#SBI_CALENDAR_MODE">← Calendar settings</a>
+    <header>
+      <h1>Market calendars</h1>
+      <% if (mode !== 'local') { %>
+        <form method="post" action="/calendar/refresh">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button>Refresh calendars</button>
+        </form>
+      <% } %>
+    </header>
+    <aside>
+      <% if (mode === 'compare') { %>
+        <strong>Compare · Local rules are active</strong>
+        <p>Differences are for review only. Switching to Official always requires your choice.</p>
+      <% } else if (mode === 'official') { %>
+        <strong>Official · Eligible years</strong>
+        <p>Japan — <%= japan.join(', ') || 'Local fallback' %> · US — <%= us.join(', ') || 'Local fallback' %></p>
+        <p>Other years, conflicting dates and data aged 14 days or more use local rules. US dates require both exchanges to agree.</p>
+      <% } else { %>
+        <strong>Local · Calendar downloads are off</strong>
+        <p>Previous results are retained for reference. Calculations use local rules.</p>
+      <% } %>
+    </aside>
+    <p>Refresh times are in Japan Standard Time. Closing times use each exchange’s local time.</p>
+    <% if (mode !== 'local') { %><small>Checked weekly. Failed sources retry after one day. A failed refresh keeps the last successful calendar.</small><% } %>
+    <div class="cards">
+      <% for (const s of sources) { %>
+        <article>
+          <div class="line"><h2><a href="<%= s.url %>" rel="noreferrer"><%= s.name %></a></h2>
+            <span class="badge <%= s.error || (s.success && !s.fresh) ? 'warn' : s.fresh ? 'ok' : '' %>"><%= s.error ? 'Refresh failed' : s.fresh ? 'Current' : s.success ? 'Stale' : 'Awaiting sync' %></span>
+          </div>
+          <dl>
+            <div><dt>Coverage</dt><dd><%= s.years?.join(', ') || '—' %></dd></div>
+            <div><dt>Last attempt</dt><dd><%= stamp(s.attempt) %></dd></div>
+            <div><dt>Last success</dt><dd><%= stamp(s.success) %></dd></div>
+            <div><dt>Success streak</dt><dd><%= s.successes || 0 %></dd></div>
+            <div><dt>Failure streak</dt><dd><%= s.failures || 0 %></dd></div>
+          </dl>
+          <% if (s.error) { %><p><%= s.error %></p><% } %>
+          <% if (s.differences.length) { %>
+            <a class="count" href="#<%= s.name %>"><%= s.differences.length %> differences</a>
+          <% } else { %><span><%= s.success ? 'No differences' : 'No comparison yet' %></span><% } %>
+        </article>
+      <% } %>
+    </div>
+    <h2>Schedule differences</h2>
+    <p>Regular means a normal session. Local times here use the standard close before any live quote adjustments.</p>
+    <% if (conflicts.length) { %>
+      <details open><summary>US exchanges disagree · Local fallback</summary>
+        <table><thead><tr><th>Date</th><th>NYSE</th><th>Nasdaq</th></tr></thead>
+          <tbody><% for (const row of conflicts) { %><tr><td><%= row.date %></td><td><%= row.nyse %></td><td><%= row.nasdaq %></td></tr><% } %></tbody>
+        </table>
+      </details>
+    <% } %>
+    <% for (const s of sources.filter(s => s.differences.length)) { %>
+      <details open id="<%= s.name %>"><summary><%= s.name %> · <%= s.differences.length %></summary>
+        <table><thead><tr><th>Date</th><th>Local</th><th><%= s.name %></th><th>Using</th></tr></thead>
+          <tbody><% for (const row of s.differences) { %>
+            <tr><td><%= row.date %></td><td><%= row.expected %></td><td><%= row.actual %></td><td><%= row.active ? 'Official' : 'Local' %></td></tr>
+          <% } %></tbody>
+        </table>
+      </details>
+    <% } %>
+  </main>
+</body>
+</html>

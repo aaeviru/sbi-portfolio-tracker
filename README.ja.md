@@ -156,6 +156,12 @@ data/sbi-portfolio-tracker.sqlite
 
 キー、パスワード、信頼するプロキシ、HSTS ホストの変更やリセットには現在のパスワードが必要です。パスワードを変更するとすべてのセッションが無効になります。ネットワーク設定の変更後は **Network** で確認してください。本番環境では引き続き起動時の認証情報が必要です。`SBI_JWT_SECRET` はデータベースと別に保管し、変更したら保存済みの API キーを再入力またはリセットしてください。[保存と復旧の説明](docs/sqlite-storage.md#tracker-settings)も参照してください。
 
+### 取引カレンダーの比較
+
+**Settings → Market calendars → Calendar status and differences**（`/calendar`）で確認できます。既定の **Compare** は JPX・NYSE・Nasdaq の公開情報を毎週取得し、計算にはローカル規則を使います。数回の更新を通じて対象年、同期日時、連続成功・失敗回数、短縮取引などの差異を確認してください。米国の両取引所で同じ差異が表示される場合があります。**Official** への切り替えは手動です。
+
+**Official** は日本株には JPX、米国株には NYSE と Nasdaq の内容が一致した日を使います。対象外の日付、不一致、取得から 14 日以上経過したデータにはローカル規則を使います。投資信託、金、FX の扱いは変わりません。失敗時は SQLite の前回の結果を保持し、1 日後に再試行します。**Local** でカレンダー取得を停止できます。証券口座の認証情報や保有資産データは送信しません。Docker の再起動は不要です。
+
 ## 環境変数一覧
 
 **NAS や Docker で通常起動するために必要なのは先頭の 2 項目です。** HTTPS リバースプロキシを使う場合は `SBI_TRUSTED_PROXY_IPS` も設定します。HTTPS の確認が済むまで `SBI_HSTS_HOST` は空にしてください。その他の設定は任意です。
@@ -172,6 +178,7 @@ data/sbi-portfolio-tracker.sqlite
 | `SBI_HSTS_HOST` | 無効 | HTTPS の確認後に公開ホスト名を 1 つ指定します（例 `portfolio.example.org`）。ローカル専用モードを無効にした本番環境で、そのホストへの HTTPS 応答にのみ適用されます。 |
 | `NODE_ENV` | ソース実行時は未設定、Docker では `production` | HSTS には `production` が必要です。 |
 | `SBI_GAIN_COLOR` | `green` | `green` は上昇を緑、下落を赤で表示します。`red` はその逆です。 |
+| `SBI_CALENDAR_MODE` | `compare` | 日本株と米国株のカレンダー。選択肢は `local`、`compare`、`official`。 |
 | `JQUANTS_API_KEY` | 未設定 | J-Quants の担当期間に不足している日本株の価格履歴を取得するために必要です。 |
 | `PRICE_HISTORY_MAX_REQUESTS` | `40` | 1 回の更新で価格履歴を取得するリクエスト数の上限。Update All では全銘柄で共有します。 |
 | `PRICE_HISTORY_MAX_DURATION_MS` | `600000`（10 分） | 1 回の更新の制限時間（ミリ秒）。時間を過ぎると次の区間の取得を見送ります。 |
