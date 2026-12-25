@@ -514,6 +514,10 @@ var dailyPricesWithNull = parseYahooChartDailyPriceHistory({
 assert.strictEqual(dailyPricesWithNull.length, 1);
 assert.strictEqual(dailyPricesWithNull[0].priceDate, '2026-06-11');
 
+assert.strictEqual(findLatestBuyDatesBySymbol([
+  { symbol: 'DEMO', assetType: 'US_STOCK', side: 'BUY', tradeDateTime: '2025-9-5T09:00:00' }
+]).DEMO, '2025-09-05');
+
 var latestBuyDates = findLatestBuyDatesBySymbol([
   { assetType: 'STOCK', side: 'BUY', symbol: '7974.T', tradeDate: '2026-06-01' },
   { assetType: 'STOCK', side: 'SELL', symbol: '7974.T', tradeDate: '2026-06-05' },

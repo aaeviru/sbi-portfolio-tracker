@@ -1333,14 +1333,6 @@ function addGoldTransaction(transactions, goldHolding) {
   return transactions;
 }
 
-function getHistoryBuyDate(tx) {
-  var date = normalizeDate(tx.tradeDate || tx.tradeDateTime).slice(0, 10);
-  if (!isValidDateText(date)) {
-    return '';
-  }
-  return date;
-}
-
 function findLatestBuyDatesBySymbol(transactions) {
   var latestBySymbol = {};
 
@@ -1350,7 +1342,7 @@ function findLatestBuyDatesBySymbol(transactions) {
     }
 
     var symbol = tx.symbol || tx.code;
-    var date = getHistoryBuyDate(tx);
+    var date = dateDomains.transactionDateKey(tx);
     if (!symbol || !date) {
       return;
     }
@@ -1372,7 +1364,7 @@ function findOldestBuyDatesBySymbol(transactions) {
     }
 
     var symbol = tx.symbol || tx.code;
-    var date = getHistoryBuyDate(tx);
+    var date = dateDomains.transactionDateKey(tx);
     if (!symbol || !date) {
       return;
     }
@@ -1389,7 +1381,7 @@ function findFirstStockTradeDates(transactions) {
   var dates = {};
   transactions.forEach(function (tx) {
     if (tx.assetType != 'STOCK' || !/^(?:[0-9]{4}|[0-9]{3}[A-Z])\.T$/.test(tx.symbol || '')) return;
-    var date = tx.tradeDate || String(tx.tradeDateTime || '').slice(0, 10);
+    var date = dateDomains.transactionDateKey(tx);
     if (date && (!dates[tx.symbol] || date < dates[tx.symbol])) dates[tx.symbol] = date;
   });
   return dates;
@@ -1464,7 +1456,7 @@ function findRemainingLotStartDatesBySymbol(transactions) {
     }
 
     if (tx.side == 'BUY') {
-      var buyDate = getHistoryBuyDate(tx);
+      var buyDate = dateDomains.transactionDateKey(tx);
       if (buyDate) {
         lotsBySymbol[symbol].push({
           date: buyDate,
@@ -1679,7 +1671,7 @@ function parseYahooChartDailyRates(json, pair) {
   var meta = result && result.meta;
   var timestamps = result && result.timestamp;
   var quote = result && result.indicators && result.indicators.quote && result.indicators.quote[0];
-  var sourceTimezone = dateDomains.getAssetTimeZone({ assetType: 'US_STOCK' }, meta);
+  var sourceTimezone = dateDomains.getAssetTimeZone({ assetType: 'FX' }, meta);
   var rates = [];
 
   if (!timestamps || !quote || !quote.close) {
@@ -1728,7 +1720,7 @@ function fetchYahooChartDailyRates(symbol, pair, range, callback) {
     try {
       var json = JSON.parse(data);
       var result = json.chart && json.chart.result && json.chart.result[0];
-      var completedDate = getHistoryEndLimitDate({ symbol: symbol, assetType: 'US_STOCK' }, new Date(), result && result.meta);
+      var completedDate = getHistoryEndLimitDate({ symbol: symbol, assetType: 'FX' }, new Date(), result && result.meta);
       var rates = parseYahooChartDailyRates(json, pair).filter(function (row) {
         return row.rateDate <= completedDate;
       });

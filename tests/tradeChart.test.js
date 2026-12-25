@@ -14,6 +14,23 @@ function findAsset(assets, symbol) {
   })[0];
 }
 
+const original = { symbol: 'DEMO', assetType: 'US_STOCK', side: 'BUY', price: 100,
+  tradeDateTime: '2026-4-7T09:00:00' };
+const demo = buildTradeChartData([original]);
+const candles = [
+  { priceDate: '2026-4-2' },
+  { priceDate: '2026-04-03' }, // Exchange holiday
+  { priceDate: '2026-04-04' }, // Weekend
+  { priceDate: '2026-04-06', sessionStatus: 'SNAPSHOT' }
+].map(row => ({ symbol: 'DEMO', close: 100, ...row }));
+attachPriceHistoryToTradeChartData(demo, candles);
+assert.strictEqual(original.tradeDateTime, '2026-4-7T09:00:00');
+assert.strictEqual(demo[0].points[0].date, '2026-04-07');
+assert.strictEqual(demo[0].points[0].marketDate, '2026-04-02');
+attachPriceHistoryToTradeChartData(demo, []);
+assert.strictEqual(demo[0].points[0].marketDateBasis, 'SBI_SOURCE_DATE');
+assert.strictEqual(demo[0].points[0].marketDate, '2026-04-07');
+
 var assets = buildTradeChartData([
   {
     assetType: 'STOCK',
