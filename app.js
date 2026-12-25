@@ -30,6 +30,8 @@ var authConfiguration = require('./lib/authConfig');
 var buildChatGptReportPrompt = require('./lib/openaiReport').buildChatGptReportPrompt;
 var buildChineseChatGptReportPrompt = require('./lib/openaiReport').buildChineseChatGptReportPrompt;
 var buildJapaneseChatGptReportPrompt = require('./lib/openaiReport').buildJapaneseChatGptReportPrompt;
+const calendarSync = require('./lib/trackerCalendar');
+marketCalendars.setSessionResolver(calendarSync.resolve);
 var app = express();
 
 var PORT = Number(process.env.PORT || 80);
@@ -72,6 +74,7 @@ function refreshSettings() {
 app.use(async function (req, res, next) {
   try {
     await settings.initialize();
+    if (settings.get('SBI_CALENDAR_MODE') === 'official') await calendarSync.initialize();
     if (!activeHeaders) refreshSettings();
     res.locals.redGains = settings.get('SBI_GAIN_COLOR') === 'red';
     activeHeaders(req, res, next);
@@ -269,6 +272,21 @@ function renderSettings(res, error, saved) {
   });
 }
 
+app.get('/calendar', async function (req, res) {
+  await calendarSync.initialize();
+  res.render('calendar.ejs', calendarSync.status(marketCalendars));
+});
+
+app.post('/calendar/refresh', async function (req, res) {
+  if (settings.get('SBI_CALENDAR_MODE') === 'local') return res.sendStatus(409);
+  try {
+    await calendarSync.refresh(true);
+    res.redirect(303, '/calendar');
+  } catch {
+    res.status(503).send('Could not save calendar results. Previous calendars are still in use.');
+  }
+});
+
 app.get('/settings', function (req, res) {
   renderSettings(res, '', req.query.saved === '1');
 });
@@ -289,6 +307,10 @@ app.post('/settings', async function (req, res) {
   try {
     await settings.save(name, action, value, getAuthConfig(), req.sessionRevision);
     refreshSettings();
+    if (name === 'SBI_CALENDAR_MODE') {
+      if (settings.get(name) === 'local') calendarSync.cancel();
+      else if (require.main === module) calendarSync.checkDue();
+    }
   } catch (err) {
     return renderSettings(res.status(400), err.code ? 'Unable to save this setting.' : err.message, false);
   }
@@ -4717,6 +4739,8 @@ var https = require('https');
 if (require.main === module) {
   var startupAuthConfig = getAuthConfig();
   app.listen(PORT, startupAuthConfig.host, function () {
+    setTimeout(calendarSync.checkDue, 5000).unref();
+    setInterval(calendarSync.checkDue, 60 * 60 * 1000).unref();
     console.log('Server is running on ' + startupAuthConfig.host + ', PORT:', PORT);
   });
 }

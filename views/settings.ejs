@@ -45,7 +45,9 @@
     <% if (saved) { %><p role="status" class="success">Setting saved. Reload other open pages to see changes.</p><% } %>
     <% for (const group of new Set(fields.map(f => f.group))) { %>
       <h2><%= group %></h2>
-      <% if (group === 'API keys') { %>
+      <% if (group === 'Market calendars') { %>
+        <p><a href="/calendar">Calendar status and differences</a> · Applies to Japanese and US stocks only.</p>
+      <% } else if (group === 'API keys') { %> %>
         <p>Enter a replacement to change a key. Saved keys are encrypted and never displayed.</p>
       <% } else if (group === 'Security') { %>
         <p>Verify the connection on the <a href="/network">Network page</a> before and after changes. Password changes sign out every session.</p>
@@ -74,7 +76,14 @@
                   </label>
                 <% } %>
               </div>
-            <% } else if (f.type === 'tool') { %>
+            <% } else if (f.type === 'calendar') { %>
+              <select name="value" aria-label="Calendar source">
+                <% for (const option of ['Local', 'Compare', 'Official']) { %>
+                  <option value="<%= option.toLowerCase() %>" <%= f.value === option.toLowerCase() ? 'selected' : '' %>><%= option %></option>
+                <% } %>
+              </select>
+              <small>Local makes no calendar requests. Compare checks exchange websites weekly while keeping local calculations. Official uses verified dates with local fallback.</small>
+            <% } else if (f.type === 'tool') { %> %>
               <select name="value" aria-label="<%= f.label %>">
                 <% for (const tool of new Set([f.value,'web_search','web_search_preview'])) { %>
                   <option <%= tool === f.value ? 'selected' : '' %>><%= tool %></option>
