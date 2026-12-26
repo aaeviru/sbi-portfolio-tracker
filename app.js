@@ -82,6 +82,8 @@ app.use(async function (req, res, next) {
     res.status(503).send('Unable to load application settings.');
   }
 });
+app.use('/api/v1', require('./lib/portfolioApi')({ addGoldTransaction, findGoldHolding }));
+
 app.get('/menu.css', function (req, res) {
   res.sendFile('menu.css', { root: path.join(__dirname, 'public') });
 });
@@ -265,9 +267,9 @@ app.use(function (req, res, next) {
 app.post(['/import/sbi', '/import/fx', '/import/gold'], csrf.parseCsvUpload);
 app.use(csrf.protect);
 
-function renderSettings(res, error, saved) {
+function renderSettings(res, error, saved, readToken = null) {
   res.render('settings.ejs', {
-    fields: settings.describe(), error: error, saved: saved,
+    fields: settings.describe(), readToken, error: error, saved: saved,
     hstsEnabled: process.env.NODE_ENV === 'production' && process.env.SBI_LOCAL_ONLY !== 'true'
   });
 }
@@ -305,7 +307,8 @@ app.post('/settings', async function (req, res) {
     return renderSettings(res.status(400), 'The new passwords must match.', false);
   }
   try {
-    await settings.save(name, action, value, getAuthConfig(), req.sessionRevision);
+    const token = await settings.save(name, action, value, getAuthConfig(), req.sessionRevision);
+    if (token) return renderSettings(res, '', false, token);
     refreshSettings();
     if (name === 'SBI_CALENDAR_MODE') {
       if (settings.get(name) === 'local') calendarSync.cancel();
