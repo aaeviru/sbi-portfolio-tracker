@@ -42,6 +42,14 @@
     <h1>Settings</h1>
     <p>Save each setting separately. Web values override the environment for this Tracker. Reset to use the environment or built-in default.</p>
     <% if (error) { %><p role="alert" class="error"><%= error %></p><% } %>
+    <% if (readToken) { %>
+      <div class="success" role="status">
+        <label>Copy this token now. It will only be shown once.
+          <input readonly autocomplete="off" value="<%= readToken %>">
+        </label>
+        <a href="/settings#SBI_READ_TOKEN">Done</a>
+      </div>
+    <% } %>
     <% if (saved) { %><p role="status" class="success">Setting saved. Reload other open pages to see changes.</p><% } %>
     <% for (const group of new Set(fields.map(f => f.group))) { %>
       <h2><%= group %></h2>
@@ -59,8 +67,10 @@
           <input type="hidden" name="name" value="<%= f.name %>">
           <div>
             <strong><%= f.label %></strong><span class="source <%= f.saved ? 'web' : '' %>"><%= f.source %></span>
-            <small><%= f.name %></small>
-            <% if (f.saved) { %><small>Reset to <%= f.inherited %></small><% } %>
+            <% if (f.type === 'token') { %>
+              <small>Read holdings, transactions and price history from a local client. Replacing the token disconnects existing clients.</small>
+            <% } else { %><small><%= f.name %></small><% } %>
+            <% if (f.saved && f.type !== 'token') { %><small>Reset to <%= f.inherited %></small><% } %>
             <% if (f.type === 'key') { %><small><%= f.locked ? 'Key unavailable. Replace or reset it.' : f.configured ? 'Configured' : 'Not configured' %></small><% } %>
             <% if (f.type === 'color') { %><small>One palette for all markets. Zero stays neutral.</small><% } %>
             <% if (f.type === 'proxy') { %><small>Comma-separated IPs only. Trust only peers used exclusively by your proxy.</small><% } %>
@@ -92,15 +102,20 @@
             <% } else if (f.type === 'key' || f.type === 'password') { %>
               <input type="password" autocomplete="new-password" name="value" aria-label="<%= f.label %>" placeholder="<%= f.type === 'key' ? 'New API key' : 'New password (12+ characters)' %>">
               <% if (f.type === 'password') { %><label class="extra">Confirm new password<input type="password" autocomplete="new-password" name="confirmPassword"></label><% } %>
-            <% } else { %>
+            <% } else if (f.type !== 'token') { %>
               <input type="<%= f.type === 'number' ? 'number' : 'text' %>" name="value" value="<%= f.value %>" aria-label="<%= f.label %>" <%= f.type === 'number' ? 'min=1 max=2147483647' : '' %>>
             <% } %>
             <% if (group === 'Security' || group === 'API keys') { %>
               <label class="extra">Current Tracker password<input type="password" autocomplete="current-password" name="currentPassword" required></label>
             <% } %>
             <div class="actions">
-              <button type="submit" name="action" value="save">Save</button>
-              <% if (f.saved) { %><button type="submit" name="action" value="reset">Reset</button><% } %>
+              <% if (f.type === 'token') { %>
+                <button type="submit" name="action" value="save"><%= f.saved ? 'Replace token' : 'Create token' %></button>
+                <% if (f.saved) { %><button type="submit" name="action" value="reset">Revoke</button><% } %>
+              <% } else { %>
+                <button type="submit" name="action" value="save">Save</button>
+                <% if (f.saved) { %><button type="submit" name="action" value="reset">Reset</button><% } %>
+              <% } %>
             </div>
           </div>
         </form>

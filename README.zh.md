@@ -37,6 +37,10 @@
 
 点击 **Added** 数字查看这次新增的明细，包括补录的旧交易。同一文件改名后重复上传计为未变化。每类来源只保留最近一次成功导入的明细，即使新增为零也会替换上一次结果。升级后从首次上传开始记录。
 
+## 投资组合查询
+
+通过[本地 MCP 客户端和只读 API](mcp/README.md)查询持仓、交易明细和历史日线，可按需获取 MACD 等指标。在 **Settings → Portfolio queries** 中创建令牌。
+
 ## Chrome 插件
 
 [SBI CSV 同步助手](extension/README.md) 是可选的桌面版 Chrome 插件。它通过现有导入页同步日股与投资信托（含定投）、美股、FX 结算明细及股息分配金，无需更新 Docker 镜像。
@@ -449,6 +453,7 @@ X 轴可以按周、月或年显示标签。范围小于全部数据时，可以
 | --- | --- |
 | [`app.js`](app.js) | Express 应用入口、路由和 CSV 解析逻辑。 |
 | [`extension/`](extension/) | SBI CSV 同步助手源码和安装指南。 |
+| [`mcp/`](mcp/README.md) | 本地 MCP 客户端与只读 API 使用说明。 |
 | [`lib/`](lib/) | SQLite 存储、持仓与盈亏计算、行情和认证模块。 |
 | [`views/`](views/) | EJS 页面模板和共用组件。 |
 | [`public/`](public/) | 导航菜单样式等静态资源。 |

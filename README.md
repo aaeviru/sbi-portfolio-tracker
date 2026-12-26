@@ -37,6 +37,10 @@ Open **Import** after uploading, or select **Refresh status** if the page was al
 
 Select **Added** to inspect newly inserted rows, including older trades. A renamed, identical file counts as unchanged. A later successful import replaces the previous details for that source even if it adds zero rows. Tracking starts with the first upload after upgrading.
 
+## Portfolio queries
+
+Use the [local MCP client and read-only API](mcp/README.md) to ask about holdings, transactions and daily prices with optional indicators. Create a token under **Settings → Portfolio queries**.
+
 ## Chrome extension
 
 [SBI Sync](extension/README.md) is an optional desktop Chrome extension for importing Japanese stocks and funds (including recurring purchases), US stocks, FX settlements and dividends. It uses the existing Tracker import forms. No Docker update is required.
@@ -453,6 +457,7 @@ Indicators are calculated locally from saved daily closing prices. Values remain
 | --- | --- |
 | [`app.js`](app.js) | Express entry point, routes and CSV parsers. |
 | [`extension/`](extension/) | SBI Sync browser extension and setup guide. |
+| [`mcp/`](mcp/README.md) | Local MCP client and read-only API guide. |
 | [`lib/`](lib/) | SQLite storage, portfolio calculations, pricing and authentication. |
 | [`views/`](views/) | EJS page templates and shared partials. |
 | [`public/`](public/) | Static assets such as the navigation stylesheet. |
