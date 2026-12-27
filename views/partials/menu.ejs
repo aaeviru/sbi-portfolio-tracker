@@ -1,20 +1,27 @@
-<div>
-  <ul id="navbar">
-    <li id="import"><a href="/import">Import</a></li>
-    <li id="transactions"><a href="/transactions">Transactions</a></li>
-    <li id="trade-chart"><a href="/trade-chart">Trade Chart</a></li>
-    <li id="summary"><a href="/summary">Summary</a></li>
-    <li id="prices"><a href="/prices">Price Update</a></li>
-    <li id="history"><a href="/history">History</a></li>
-    <li id="daily-report"><a href="/daily-report">Daily Report</a></li>
-    <li id="settings"><a href="/settings">Settings</a></li>
-    <li id="network"><a href="/network">Network</a></li>
-    <li>
-      <form class="logout-form" action="/logout" method="post">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <button class="logout-button" type="submit">Logout</button>
-      </form>
-    </li>
-    <li class="app-version" title="Application version">v<%= appVersion %></li>
-  </ul>
-</div>
+<nav class="site-nav" aria-label="Main">
+  <div class="nav-inner">
+    <a class="brand" href="/summary"><%- include('brand') %></a>
+    <% const pages = {
+      summary: 'Summary', 'trade-chart': 'Trade Chart', transactions: 'Transactions',
+      import: 'Import', prices: 'Price Update', history: 'History',
+      'daily-report': 'Daily Report', settings: 'Settings', network: 'Network'
+    }; %>
+    <button type="button" id="menu-toggle" aria-expanded="false" aria-controls="pages">Menu</button>
+    <div id="pages" class="nav-links">
+      <% for (const [route, label] of Object.entries(pages)) { %>
+        <a href="/<%= route %>" <% if (page === route) { %>aria-current="page"<% } %>><%= label %></a>
+      <% } %>
+    </div>
+    <form class="logout-form" action="/logout" method="post">
+      <span>v<%= appVersion %></span>
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button type="submit">Logout</button>
+    </form>
+  </div>
+</nav>
+<script nonce="<%= cspNonce %>">
+  const menuToggle = document.getElementById('menu-toggle');
+  menuToggle.addEventListener('click', () => {
+    menuToggle.setAttribute('aria-expanded', String(menuToggle.getAttribute('aria-expanded') !== 'true'));
+  });
+</script>

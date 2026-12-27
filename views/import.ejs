@@ -1,68 +1,23 @@
-<html>
+<!doctype html>
+<html lang="en">
 
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SBI CSV Import · SBI Portfolio Tracker</title>
   <meta charset="utf-8">
   <link rel="stylesheet" type="text/css" href="/menu.css">
-  <script nonce="<%= cspNonce %>" type="text/javascript">
-    function navbarHighLight() {
-      var now = document.getElementById("import");
-      if (now)
-        now.className += " active";
-    }
-    window.onload = navbarHighLight;
-  </script>
   <style nonce="<%= cspNonce %>">
-    .content {
-      max-width: 980px;
-      margin: 32px auto;
-      font-family: sans-serif;
-    }
-
-    .receipts { margin: 24px 0; }
-    .receipt-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-    .receipts h2 { font-size: 20px; }
-    .scroll { overflow-x: auto; }
-    .receipts table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
-    .receipts th, .receipts td { padding: 12px 10px; text-align: left; white-space: nowrap; border-bottom: 1px solid #dee6ec; }
-    .receipts thead { background: #edf4f8; color: #29485c; }
-    .receipts a { color: #075985; font-weight: bold; }
-    .receipts td a { display: inline-block; padding: 4px 12px; background: #e0f2fe; border-radius: 5px; }
-    #added { padding: 0 14px 14px; border: 1px solid #c7d9e3; }
-    #added .scroll { margin-bottom: 14px; }
-    .message {
-      margin: 16px 0;
-      padding: 12px;
-      border: 1px solid #ccc;
-    }
-
-    .error {
-      border-color: #c00;
-      color: #c00;
-    }
-
-    .import-card {
-      margin: 18px 0;
-      padding: 16px;
-      border: 1px solid #c7d9e3;
-      background: #f7fbfd;
-    }
-
-    .import-card h2 {
-      margin-top: 0;
-    }
-
-    .hint {
-      color: #555;
-      font-size: 14px;
-    }
+    .imports { max-width: 1050px; }
+    .import-card form { justify-content: space-between; }
+    .import-card input::file-selector-button { padding: 8px 12px; border: 1px solid var(--rule); border-radius: 6px; background: var(--head); color: var(--ink); cursor: pointer; }
   </style>
 </head>
 
 <body>
-  <%- include('partials/menu'); -%>
-  <div class="content">
+  <%- include('partials/menu', { page: 'import' }); -%>
+  <main class="imports">
     <h1>SBI CSV Import</h1>
+    <p class="muted">Run SBI Sync in Chrome, then refresh the status here. You can also upload files below.</p>
 
     <% if (error) { %>
       <div class="message error"><%= error %></div>
@@ -89,10 +44,10 @@
       <form action="/import/sbi" method="post" enctype="multipart/form-data">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <p>
-          <input type="file" name="csv" accept=".csv,text/csv" required>
+          <input aria-label="SBI CSV file" type="file" name="csv" accept=".csv,text/csv" required>
         </p>
         <p>
-          <button type="submit">Import SBI CSV</button>
+          <button class="primary" type="submit">Import SBI CSV</button>
         </p>
       </form>
     </div>
@@ -103,7 +58,7 @@
       <form action="/import/fx" method="post" enctype="multipart/form-data">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <p>
-          <input type="file" name="csv" accept=".csv,text/csv" required>
+          <input aria-label="FX CSV file" type="file" name="csv" accept=".csv,text/csv" required>
         </p>
         <p>
           <button type="submit">Import FX CSV</button>
@@ -117,14 +72,14 @@
       <form action="/import/gold" method="post" enctype="multipart/form-data">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <p>
-          <input type="file" name="csv" accept=".csv,text/csv" required>
+          <input aria-label="GOLD CSV file" type="file" name="csv" accept=".csv,text/csv" required>
         </p>
         <p>
           <button type="submit">Import Gold CSV</button>
         </p>
       </form>
     </div>
-  </div>
+  </main>
 </body>
 
 </html>

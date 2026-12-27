@@ -319,8 +319,8 @@ http://localhost:8080/
 ## Main Pages
 
 - `/import` - upload SBI CSV files for transactions, dividends/distributions, FX, and gold.
-- `/transactions` - view imported normalized transactions.
-- `/summary` - view the combined portfolio and FX summary, and edit fund price-source mappings.
+- `/transactions` - review all transactions or filter by instrument across pages.
+- `/summary` - view portfolio and FX totals, update prices, or import CSV. Select a name for transactions, the chart icon for price history or the chevron for cost, income and fund mapping.
 - `/prices` - update current prices and history, monitor progress, filter status, inspect coverage, and retry one asset.
 - `/trade-chart` - view price history, buy/sell markers, and technical indicators.
 - `/history` - view monthly/yearly combined summary history, P/L changes, and period detail attribution.
@@ -460,6 +460,7 @@ Indicators are calculated locally from saved daily closing prices. Values remain
 | [`mcp/`](mcp/README.md) | Local MCP client and read-only API guide. |
 | [`lib/`](lib/) | SQLite storage, portfolio calculations, pricing and authentication. |
 | [`views/`](views/) | EJS page templates and shared partials. |
+| [`DESIGN.md`](DESIGN.md) | Shared interface conventions for Tracker pages. |
 | [`public/`](public/) | Static assets such as the navigation stylesheet. |
 | [`docs/`](docs/) | Requirements, analysis rules and SQLite storage notes. [Review and release workflow](docs/release-workflow.md) |
 | [`scripts/`](scripts/) | Price history analysis, database repairs and Linux runtime checks. |

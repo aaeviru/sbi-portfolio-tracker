@@ -17,7 +17,7 @@ var attachPriceHistoryToTradeChartData = require('./lib/tradeChart').attachPrice
 var sortTradeChartAssetsBySummaryRows = require('./lib/tradeChart').sortTradeChartAssetsBySummaryRows;
 const { withDb, DB_PATH } = require('./lib/db');
 const { sources: importSources } = require('./lib/importReceipts');
-var buildDailyReportSnapshot = require('./lib/dailyReport').buildDailyReportSnapshot;
+const { allocationByAssetClass, buildDailyReportSnapshot } = require('./lib/dailyReport');
 var dateDomains = require('./lib/dateDomains');
 var marketCalendars = require('./lib/marketCalendars');
 var historyCoverage = require('./lib/historyCoverage');
@@ -57,6 +57,7 @@ var priceRefreshJob = {
 app.set('view engine', 'ejs');
 app.set('trust proxy', authConfiguration.loadTrustedProxyIps(process.env.SBI_TRUSTED_PROXY_IPS));
 app.locals.appVersion = APP_VERSION;
+app.locals.display = require('./lib/display');
 app.locals.changeClass = function (value) {
   return value < 0 ? 'negative' : value > 0 ? 'positive' : '';
 };
@@ -3808,7 +3809,8 @@ function startPriceRefreshJob(targetSymbol) {
   return true;
 }
 
-const findTransactions = function (db, page, pageSize, callback) {
+const findTransactions = function (db, page, pageSize, symbol, callback) {
+  const filter = symbol ? { symbol } : {};
   const collection = db.collection('transactions');
   var skip = (page - 1) * pageSize;
 
@@ -3818,10 +3820,10 @@ const findTransactions = function (db, page, pageSize, callback) {
       return;
     }
 
-    collection.find().sort({ tradeDateTime: -1, symbol: 1 }).skip(skip).limit(pageSize).toArray(function (err, docs) {
+    collection.find(filter).sort({ tradeDateTime: -1, symbol: 1 }).skip(skip).limit(pageSize).toArray(function (err, docs) {
       callback(err, docs, total);
     });
-  });
+  }, filter);
 }
 
 const findAllTransactions = function (db, callback) {
@@ -4011,6 +4013,8 @@ app.post('/fx/import-sample', function (req, res) {
 });
 
 app.get('/transactions', function (req, res) {
+  const symbol = typeof req.query.symbol === 'string' ? req.query.symbol : '';
+  const pageUrl = n => '/transactions?' + new URLSearchParams(symbol ? { symbol, page: n } : { page: n });
   var pageSize = 30;
   var page = parseInt(req.query.page, 10);
   if (isNaN(page) || page < 1) {
@@ -4023,7 +4027,7 @@ app.get('/transactions', function (req, res) {
       return;
     }
 
-    findTransactions(db, page, pageSize, function (findErr, docs, total) {
+    findTransactions(db, page, pageSize, symbol, function (findErr, docs, total) {
       close();
       if (findErr) {
         res.status(500).send(findErr.message);
@@ -4032,11 +4036,12 @@ app.get('/transactions', function (req, res) {
 
       var totalPages = Math.max(1, Math.ceil(total / pageSize));
       if (page > totalPages) {
-        res.redirect('/transactions?page=' + totalPages);
+        res.redirect(pageUrl(totalPages));
         return;
       }
 
       res.render('transactions.ejs', {
+        symbol, pageUrl,
         listitem: docs,
         pagination: {
           page: page,
@@ -4522,6 +4527,7 @@ app.get('/summary', function (req, res) {
               var fxSummary = buildFxSummary(fxTrades);
               res.render('summary.ejs', {
                 listitem: report.rows,
+                allocation: allocationByAssetClass(report.rows),
                 totals: report.totals,
                 fxSummary: fxSummary,
                 combinedTotals: buildCombinedSummaryTotals(report.totals, fxSummary.totals),
@@ -4724,6 +4730,7 @@ app.get('/prices/refresh', function (req, res) {
 
 app.post('/prices/refresh', function (req, res) {
   var started = startPriceRefreshJob();
+  if (req.body?.returnTo === 'summary') return res.redirect(303, '/summary');
   res.redirect('/prices?message=' + encodeURIComponent(started
     ? 'Price refresh started.'
     : 'Price refresh is already running.'));

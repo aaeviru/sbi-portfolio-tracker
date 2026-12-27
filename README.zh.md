@@ -319,8 +319,8 @@ http://localhost:8080/
 ## 主要页面
 
 - `/import` - 上传 SBI 的交易、配当/分配、FX 和黄金 CSV 文件。
-- `/transactions` - 查看导入并标准化后的交易记录。
-- `/summary` - 查看投资组合和 FX 合并摘要，并编辑基金价格来源映射。
+- `/transactions` - 查看全部交易或按标的筛选，翻页时保留筛选条件。
+- `/summary` - 查看持仓和 FX 汇总，更新行情或导入 CSV。点击标的名称查看交易，点击图表图标复盘走势，展开行查看成本、收入和基金映射。
 - `/prices` - 更新当前价格和历史，监控进度，筛选状态，检查覆盖并重试单个资产。
 - `/trade-chart` - 查看带买入/卖出标记和技术指标的价格历史图表。
 - `/history` - 查看按月/按年的合并汇总历史、盈亏变化和期间 Detail 归因。
@@ -456,6 +456,7 @@ X 轴可以按周、月或年显示标签。范围小于全部数据时，可以
 | [`mcp/`](mcp/README.md) | 本地 MCP 客户端与只读 API 使用说明。 |
 | [`lib/`](lib/) | SQLite 存储、持仓与盈亏计算、行情和认证模块。 |
 | [`views/`](views/) | EJS 页面模板和共用组件。 |
+| [`DESIGN.md`](DESIGN.md) | Tracker 网页的共用设计规范。 |
 | [`public/`](public/) | 导航菜单样式等静态资源。 |
 | [`docs/`](docs/) | 需求、分析规则和 SQLite 存储说明。 [验收与发布流程](docs/release-workflow.md) |
 | [`scripts/`](scripts/) | 价格历史分析、数据库修复和 Linux 运行环境检查脚本。 |

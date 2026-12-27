@@ -1,136 +1,43 @@
-<html data-gains="<%= typeof redGains !== 'undefined' && redGains ? 'red' : 'green' %>">
+<!doctype html>
+<html lang="en" data-gains="<%= typeof redGains !== 'undefined' && redGains ? 'red' : 'green' %>">
 
 <head>
+  <title>Trade Chart · SBI Portfolio Tracker</title>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" type="text/css" href="/menu.css">
-  <script nonce="<%= cspNonce %>" type="text/javascript">
-    function navbarHighLight() {
-      var now = document.getElementById("trade-chart");
-      if (now) {
-        now.className += " active";
-      }
-    }
-    window.onload = function () {
-      navbarHighLight();
-      initTradeChart();
-    };
-  </script>
   <style nonce="<%= cspNonce %>">
-    .content {
-      margin: 24px;
-      font-family: sans-serif;
-    }
+    main { max-width: 1260px; }
+    .date-context { margin-bottom: 0; }
+    .toolbar { padding: 14px; }
+    .toolbar div { min-width: 0; }
+    .toolbar div:first-child { flex: 1 1 300px; }
+    .toolbar select { width: 100%; }
+    .toolbar label { margin-bottom: 4px; color: var(--muted); }
+    details { margin: 14px 0 8px; }
+    .indicator-controls { min-width: 0; margin: 6px 0; padding: 0; border: 0; }
 
-    .toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: end;
-      gap: 16px;
-      margin: 16px 0;
-    }
-
-    label {
-      display: block;
-      font-size: 13px;
-      margin-bottom: 4px;
-    }
-
-    select {
-      min-width: 420px;
-      max-width: 100%;
-      padding: 6px;
-      font-size: 14px;
-    }
-
-    .toolbar select.short-select {
-      min-width: 150px;
-    }
-
-    .toolbar button {
-      padding: 6px 10px;
-      font-size: 14px;
-    }
-
-    .indicator-controls {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px 18px;
-      margin: 12px 0;
-      padding: 10px 12px;
-      border: 1px solid #c9d7df;
-    }
-
-    .indicator-controls legend {
-      padding: 0 6px;
-      font-size: 13px;
-      font-weight: bold;
-    }
-
-    .indicator-controls .indicator-option {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      margin: 0;
-      font-size: 13px;
-      white-space: nowrap;
-    }
-
-    .indicator-legend {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px 14px;
-      min-height: 20px;
-      margin: 8px 0;
-      font-size: 12px;
-    }
-
-    .legend-item {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-    }
-
-    .legend-swatch {
-      width: 18px;
-      height: 3px;
-      background: var(--swatch);
-    }
-
-    .summary {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      margin: 12px 0;
-      font-size: 13px;
-    }
-
-    .summary span {
-      border: 1px solid #ccc;
-      padding: 6px 8px;
-      background: #f5f5f5;
-    }
-
-    .chart-wrap {
-      width: 100%;
-      overflow-x: auto;
-      border: 1px solid #c9d7df;
-      background: #fff;
-    }
-
-    svg {
-      display: block;
-      min-width: 900px;
-      width: 100%;
-      height: 460px;
-    }
-
-    svg.indicator-chart {
-      height: 180px;
-      border-top: 1px solid #d7e1e7;
-    }
-
-    svg[hidden] {
-      display: none;
+    .indicator-option { display: inline-flex; align-items: center; font-size: 14px; padding: 7px 14px 7px 0; gap: 4px; cursor: pointer; }
+    .summary { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; margin-top: 8px; }
+    .indicator-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 14px 18px; font-size: 13px; }
+    .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+    .legend-marker { width: 9px; height: 9px; background: #b54e12; }
+    .legend-marker.round { background: #174e80; border-radius: 50%; }
+    .legend-swatch { width: 16px; height: 3px; background: var(--swatch); }
+    .chart-wrap { border: 0; border-radius: 0; }
+    .chart-wrap svg { display: block; width: 100%; height: auto; }
+    .indicator-chart { border-top: 1px solid var(--line); }
+    .table-pager { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    .table-pager:empty { display: none; }
+    .chart-trades :is(th,td):nth-child(n+4):nth-child(-n+6),
+    .chart-history :is(th,td):nth-child(n+3):nth-child(-n+7) { text-align: right; }
+    .side-buy, .side-sell { color: #174e80; font-weight: 650; }
+    .side-sell { color: #a54510; }
+    @media(max-width: 700px) {
+      .toolbar { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+      .toolbar > div:first-child, .toolbar > div:last-child { grid-column: 1/-1; }
+      .toolbar > div:last-child label { display: inline; }
+      .indicator-legend { gap: 4px 12px; }
     }
 
     .axis {
@@ -237,14 +144,14 @@
     }
 
     .buy {
-      fill: #0f8b4c;
-      stroke: #064b2a;
+      fill: #174e80;
+      stroke: white;
       stroke-width: 1;
     }
 
     .sell {
-      fill: #d33f2f;
-      stroke: #7f1e16;
+      fill: #b54e12;
+      stroke: white;
       stroke-width: 1;
     }
 
@@ -255,64 +162,23 @@
       font-size: 12px;
     }
 
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 13px;
-      margin-top: 16px;
-    }
-
-    th,
-    td {
-      border: 1px solid #ddd;
-      padding: 6px;
-      text-align: left;
-      vertical-align: top;
-    }
-
-    th {
-      background: #eee;
-    }
-
-    .side-buy {
-      color: #0f6f3f;
-      font-weight: bold;
-    }
-
-    .side-sell {
-      color: #b22a20;
-      font-weight: bold;
-    }
-
-    .table-pager {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin: 8px 0 18px;
-      font-size: 13px;
-    }
-
-    .table-pager button {
-      padding: 4px 8px;
-      font-size: 13px;
-    }
-
-    .table-pager button:disabled {
-      color: #999;
-    }
   </style>
 </head>
 
 <body>
-  <%- include('partials/menu'); -%>
-  <div class="content">
-    <h1>Trade Chart</h1>
-    <p class="date-context">Report date (JST): <strong><%= reportDate %></strong></p>
+  <%- include('partials/menu', { page: 'trade-chart' }); -%>
+  <main>
+    <div class="page-header">
+      <div><h1>Trade Chart</h1>
+        <p class="date-context">Report date (JST): <strong><%= reportDate %></strong></p></div>
+      <a class="button" id="transactions-link" href="/transactions">Transactions</a>
+    </div>
+    <p id="unavailable" role="status" class="notice" hidden></p>
 
     <% if (assets.length === 0) { %>
       <p>No stock or fund buy/sell transactions are imported yet.</p>
     <% } else { %>
-      <div class="toolbar">
+      <div class="toolbar panel">
         <div>
           <label for="assetSelect">Asset</label>
           <select id="assetSelect"></select>
@@ -335,69 +201,75 @@
           </select>
         </div>
         <div>
-          <label>Window</label>
+          <span class="muted">Window</span>
           <button type="button" id="olderRangeButton">Previous</button>
           <button type="button" id="newerRangeButton">Next</button>
         </div>
       </div>
 
-      <div id="assetSummary" class="summary"></div>
+      <div id="chart-results">
+        <details id="indicators" open>
+          <summary>Technical indicators</summary>
+          <div class="indicator-controls">
+            <label class="indicator-option"><input type="checkbox" id="showSma20" checked> SMA 20</label>
+            <label class="indicator-option"><input type="checkbox" id="showSma50" checked> SMA 50</label>
+            <label class="indicator-option"><input type="checkbox" id="showSma200" checked> SMA 200</label>
+            <label class="indicator-option"><input type="checkbox" id="showBollinger" checked> Bollinger 20/2</label>
+            <label class="indicator-option"><input type="checkbox" id="showRsi" checked> RSI 14</label>
+            <label class="indicator-option"><input type="checkbox" id="showMacd" checked> MACD 12/26/9</label>
+          </div>
+        </details>
+        <div class="panel">
+          <div id="indicatorLegend" class="indicator-legend" aria-label="Chart legend"></div>
 
-      <fieldset class="indicator-controls">
-        <legend>Technical indicators</legend>
-        <label class="indicator-option"><input type="checkbox" id="showSma20" checked> SMA 20</label>
-        <label class="indicator-option"><input type="checkbox" id="showSma50" checked> SMA 50</label>
-        <label class="indicator-option"><input type="checkbox" id="showSma200" checked> SMA 200</label>
-        <label class="indicator-option"><input type="checkbox" id="showBollinger" checked> Bollinger 20/2</label>
-        <label class="indicator-option"><input type="checkbox" id="showRsi" checked> RSI 14</label>
-        <label class="indicator-option"><input type="checkbox" id="showMacd" checked> MACD 12/26/9</label>
-      </fieldset>
-      <div id="indicatorLegend" class="indicator-legend" aria-label="Chart legend"></div>
+          <div class="chart-wrap" tabindex="0" role="region" aria-label="Chart timeline">
+            <svg id="tradeChart" viewBox="0 0 900 460" role="img" aria-label="Buy and sell price chart"></svg>
+            <svg id="rsiChart" class="indicator-chart" viewBox="0 0 900 180" role="img" aria-label="RSI 14 chart"></svg>
+            <svg id="macdChart" class="indicator-chart" viewBox="0 0 900 180" role="img" aria-label="MACD 12 26 9 chart"></svg>
+          </div>
+        </div>
+        <details><summary>Trading activity and indicator values</summary>
+          <div id="assetSummary" class="summary"></div>
+        </details>
+        <h2>Trades</h2>
+        <div class="table-scroll" tabindex="0"><table class="chart-trades">
+          <thead>
+            <tr>
+              <th>SBI Date</th>
+              <th>Chart Market Date</th>
+              <th>Side</th>
+              <th>Price</th>
+              <th>Quantity</th>
+              <th>Amount</th>
+              <th>Account</th>
+            </tr>
+          </thead>
+          <tbody id="tradeRows"></tbody>
+        </table></div>
+        <div id="tradePager" class="table-pager"></div>
 
-      <div class="chart-wrap">
-        <svg id="tradeChart" viewBox="0 0 900 460" role="img" aria-label="Buy and sell price chart"></svg>
-        <svg id="rsiChart" class="indicator-chart" viewBox="0 0 900 180" role="img" aria-label="RSI 14 chart"></svg>
-        <svg id="macdChart" class="indicator-chart" viewBox="0 0 900 180" role="img" aria-label="MACD 12 26 9 chart"></svg>
+        <h2 id="priceHistoryCaption">Saved Price History</h2>
+        <div class="table-scroll" tabindex="0"><table class="chart-history">
+          <thead>
+            <tr>
+              <th>Provider Price Date</th>
+              <th>Date Meaning</th>
+              <th>Open</th>
+              <th>High</th>
+              <th>Low</th>
+              <th>Close</th>
+              <th>Volume</th>
+              <th>Source</th>
+              <th>Status</th>
+              <th>Error</th>
+            </tr>
+          </thead>
+          <tbody id="priceHistoryRows"></tbody>
+        </table></div>
+        <div id="priceHistoryPager" class="table-pager"></div>
       </div>
-
-      <table>
-        <caption>Trades</caption>
-        <thead>
-          <tr>
-            <th>SBI Date</th>
-            <th>Chart Market Date</th>
-            <th>Side</th>
-            <th>Price</th>
-            <th>Quantity</th>
-            <th>Amount</th>
-            <th>Account</th>
-          </tr>
-        </thead>
-        <tbody id="tradeRows"></tbody>
-      </table>
-      <div id="tradePager" class="table-pager"></div>
-
-      <table>
-        <caption id="priceHistoryCaption">Saved Price History</caption>
-        <thead>
-          <tr>
-            <th>Provider Price Date</th>
-            <th>Date Meaning</th>
-            <th>Open</th>
-            <th>High</th>
-            <th>Low</th>
-            <th>Close</th>
-            <th>Volume</th>
-            <th>Source</th>
-            <th>Status</th>
-            <th>Error</th>
-          </tr>
-        </thead>
-        <tbody id="priceHistoryRows"></tbody>
-      </table>
-      <div id="priceHistoryPager" class="table-pager"></div>
     <% } %>
-  </div>
+  </main>
 
   <script nonce="<%= cspNonce %>" type="text/javascript">
     var chartAssets = <%- chartDataJson %>;
@@ -408,13 +280,14 @@
 
     function formatNumber(value) {
       if (value === null || value === undefined || value === '') {
-        return '-';
+        return '—';
       }
       return Number(value).toLocaleString(undefined, {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2
+        maximumFractionDigits: 8
       });
     }
+
+    const axisNumber = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format;
 
     function svgEl(name, attrs) {
       var el = document.createElementNS('http://www.w3.org/2000/svg', name);
@@ -568,6 +441,8 @@
       var legend = document.getElementById('indicatorLegend');
       legend.innerHTML = '';
       [
+        { label: 'Buy', marker: 'round', enabled: true },
+        { label: 'Sell', marker: 'square', enabled: true },
         { label: 'Close', color: '#2b6da8', enabled: true },
         { label: 'SMA 20', color: '#00897b', enabled: indicatorEnabled('showSma20') },
         { label: 'SMA 50', color: '#d58a00', enabled: indicatorEnabled('showSma50') },
@@ -582,8 +457,8 @@
         var wrapper = document.createElement('span');
         wrapper.className = 'legend-item';
         var swatch = document.createElement('span');
-        swatch.className = 'legend-swatch';
-        swatch.style.setProperty('--swatch', item.color);
+        swatch.className = item.marker ? 'legend-marker ' + item.marker : 'legend-swatch';
+        if (item.color) swatch.style.setProperty('--swatch', item.color);
         var label = document.createElement('span');
         label.textContent = item.label;
         wrapper.appendChild(swatch);
@@ -628,14 +503,13 @@
     function renderRsiChart(rows, minDate, maxDate) {
       var svg = document.getElementById('rsiChart');
       svg.innerHTML = '';
-      svg.hidden = !indicatorEnabled('showRsi');
-      if (svg.hidden) {
+      if (svg.hasAttribute('hidden')) {
         return;
       }
 
-      var width = 900;
+      var width = svg.viewBox.baseVal.width;
       var height = 180;
-      var left = 78;
+      var left = 82;
       var right = 28;
       var top = 24;
       var bottom = 24;
@@ -676,14 +550,13 @@
     function renderMacdChart(rows, minDate, maxDate) {
       var svg = document.getElementById('macdChart');
       svg.innerHTML = '';
-      svg.hidden = !indicatorEnabled('showMacd');
-      if (svg.hidden) {
+      if (svg.hasAttribute('hidden')) {
         return;
       }
 
-      var width = 900;
+      var width = svg.viewBox.baseVal.width;
       var height = 180;
-      var left = 78;
+      var left = 82;
       var right = 28;
       var top = 24;
       var bottom = 24;
@@ -719,7 +592,7 @@
         var gridValue = maxValue - (maxValue - minValue) * (i / 2);
         var gridY = yFor(gridValue);
         svg.appendChild(svgEl('line', { x1: left, y1: gridY, x2: width - right, y2: gridY, class: 'grid' }));
-        setText(svg, left - 10, gridY + 4, formatNumber(gridValue), 'axis-label', 'end');
+        setText(svg, left - 10, gridY + 4, axisNumber(gridValue), 'axis-label', 'end');
       }
       var zeroY = yFor(0);
       svg.appendChild(svgEl('line', { x1: left, y1: zeroY, x2: width - right, y2: zeroY, class: 'axis' }));
@@ -746,18 +619,22 @@
       svg.innerHTML = '';
       var rsiSvg = document.getElementById('rsiChart');
       var macdSvg = document.getElementById('macdChart');
+      const available = svg.parentElement.clientWidth;
+      const plotWidth = Math.max(340, Math.min(1120, available));
+      svg.setAttribute('viewBox', '0 0 ' + plotWidth + ' ' + (plotWidth < 660 ? 330 : 460));
+      for (const panel of [rsiSvg, macdSvg]) panel.setAttribute('viewBox', '0 0 ' + plotWidth + ' 180');
       rsiSvg.innerHTML = '';
       macdSvg.innerHTML = '';
-      rsiSvg.hidden = !indicatorEnabled('showRsi');
-      macdSvg.hidden = !indicatorEnabled('showMacd');
+      rsiSvg.toggleAttribute('hidden', !indicatorEnabled('showRsi'));
+      macdSvg.toggleAttribute('hidden', !indicatorEnabled('showMacd'));
       renderIndicatorLegend();
 
-      var width = 900;
-      var height = 460;
-      var left = 78;
+      var width = svg.viewBox.baseVal.width;
+      var height = svg.viewBox.baseVal.height;
+      var left = 82;
       var right = 28;
       var top = 28;
-      var bottom = 96;
+      var bottom = 82;
       var innerWidth = width - left - right;
       var innerHeight = height - top - bottom;
       var points = asset.points || [];
@@ -854,7 +731,7 @@
         var y = top + innerHeight * (i / 4);
         var price = maxPrice - (maxPrice - minPrice) * (i / 4);
         svg.appendChild(svgEl('line', { x1: left, y1: y, x2: width - right, y2: y, class: 'grid' }));
-        setText(svg, left - 10, y + 4, formatNumber(price), 'axis-label', 'end');
+        setText(svg, left - 10, y + 4, axisNumber(price), 'axis-label', 'end');
       }
 
       svg.appendChild(svgEl('line', { x1: left, y1: top, x2: left, y2: height - bottom, class: 'axis' }));
@@ -862,7 +739,7 @@
       setText(svg, left, 18, asset.priceUnit, 'axis-label');
 
       var axisTicks = buildAxisTicks(minDateText, maxDateText, tickInterval);
-      var tickLabelStep = Math.max(1, Math.ceil(axisTicks.length / 28));
+      var tickLabelStep = Math.max(1, Math.ceil(axisTicks.length * 34 / innerWidth));
       axisTicks.forEach(function (tickDate, index) {
         var x = xFor(tickDate);
         svg.appendChild(svgEl('line', {
@@ -873,8 +750,8 @@
           class: 'axis-tick'
         }));
         if (index % tickLabelStep === 0) {
-          var label = setText(svg, x - 4, height - bottom + 56, tickDate, 'axis-date-label', 'end');
-          label.setAttribute('transform', 'rotate(-45 ' + (x - 4) + ' ' + (height - bottom + 56) + ')');
+          var label = setText(svg, x - 4, height - bottom + 29, tickDate, 'axis-date-label', 'end');
+          label.setAttribute('transform', 'rotate(-45 ' + (x - 4) + ' ' + (height - bottom + 29) + ')');
         }
       });
 
@@ -1077,12 +954,15 @@
 
     function renderSelectedAsset() {
       var select = document.getElementById('assetSelect');
+      document.getElementById('chart-results').hidden = !select.value;
+      if (!select.value) return;
       var asset = chartAssets[Number(select.value)];
       if (!asset) {
         return;
       }
       tradeRowsPage = 0;
       priceHistoryRowsPage = 0;
+      document.getElementById('transactions-link').href = '/transactions?symbol=' + encodeURIComponent(asset.symbol);
       renderSummary(asset);
       renderChart(asset);
       renderRows(asset);
@@ -1101,7 +981,25 @@
         option.textContent = asset.displaySymbol + ' - ' + asset.name;
         select.appendChild(option);
       });
-      select.addEventListener('change', renderSelectedAsset);
+      if (matchMedia('(max-width: 700px)').matches) document.querySelector('#indicators').open = false;
+      const requested = new URLSearchParams(location.search).get('symbol');
+      const selected = chartAssets.findIndex(asset => asset.symbol === requested);
+      if (selected >= 0) select.value = selected;
+      const unavailable = document.getElementById('unavailable');
+      if (requested && selected < 0) {
+        unavailable.hidden = false;
+        document.getElementById('transactions-link').href = '/transactions?symbol=' + encodeURIComponent(requested);
+        unavailable.textContent = 'No chart data for ' + requested + '. Select another instrument below.';
+        select.add(new Option('Choose an instrument', ''), 0);
+        select.selectedIndex = 0;
+        select.options[0].disabled = true;
+      }
+      select.addEventListener('change', () => {
+        unavailable.hidden = true;
+        rangePage = 0;
+        history.replaceState(null, '', '/trade-chart?symbol=' + encodeURIComponent(chartAssets[Number(select.value)].symbol));
+        renderSelectedAsset();
+      });
       document.getElementById('rangeSelect').addEventListener('change', function () {
         rangePage = 0;
         renderSelectedAsset();
@@ -1126,7 +1024,15 @@
         renderSelectedAsset();
       });
       renderSelectedAsset();
+      const timeline = document.querySelector('.chart-wrap');
+      let lastWidth = timeline.clientWidth;
+      new ResizeObserver(() => {
+        if (lastWidth === timeline.clientWidth) return;
+        lastWidth = timeline.clientWidth;
+        if (select.value) renderChart(chartAssets[Number(select.value)]);
+      }).observe(timeline);
     }
+    initTradeChart();
   </script>
 </body>
 
