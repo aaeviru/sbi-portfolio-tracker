@@ -16,6 +16,11 @@ var buildTradeChartData = require('./lib/tradeChart').buildTradeChartData;
 var attachPriceHistoryToTradeChartData = require('./lib/tradeChart').attachPriceHistoryToTradeChartData;
 var sortTradeChartAssetsBySummaryRows = require('./lib/tradeChart').sortTradeChartAssetsBySummaryRows;
 const { withDb, DB_PATH } = require('./lib/db');
+const { promisify } = require('node:util');
+const { cleanCsvValue, normalizeDate, isValidDateText } = require('./lib/csvValues');
+const { findGoldHolding, addGoldTransaction, getGoldHoldingStartDate } = require('./lib/goldHolding');
+const { findAllTransactions, findAllFxTrades, mapPriceHistoryBySymbol } = require('./lib/portfolioRecords');
+const { readSummary } = require('./lib/portfolioReader');
 const { sources: importSources } = require('./lib/importReceipts');
 const { allocationByAssetClass, buildDailyReportSnapshot } = require('./lib/dailyReport');
 var dateDomains = require('./lib/dateDomains');
@@ -83,7 +88,7 @@ app.use(async function (req, res, next) {
     res.status(503).send('Unable to load application settings.');
   }
 });
-app.use('/api/v1', require('./lib/portfolioApi')({ addGoldTransaction, findGoldHolding }));
+app.use('/api/v1', require('./lib/portfolioApi')());
 
 app.get('/menu.css', function (req, res) {
   res.sendFile('menu.css', { root: path.join(__dirname, 'public') });
@@ -356,18 +361,6 @@ function parseCsvLine(line) {
   return values;
 }
 
-function cleanCsvValue(value) {
-  if (value == null) {
-    return '';
-  }
-
-  value = String(value).trim();
-  if (value == '--') {
-    return '';
-  }
-  return value;
-}
-
 function normalizeFundAssetName(name) {
   name = cleanCsvValue(name);
   if (!name) {
@@ -435,15 +428,6 @@ function detectMoneyCurrency(value, fallback) {
     return 'JPY';
   }
   return fallback || 'JPY';
-}
-
-function normalizeDate(value) {
-  value = cleanCsvValue(value);
-  if (!value) {
-    return '';
-  }
-
-  return value.replace(/\//g, '-');
 }
 
 function getLocalIsoDate(date) {
@@ -1184,12 +1168,6 @@ function importGoldHolding(db, holding, callback) {
   );
 }
 
-function findAllFxTrades(db, callback) {
-  db.collection('fxTrades').find().sort({ tradeDateTime: 1 }).toArray(function (err, docs) {
-    callback(err, docs);
-  });
-}
-
 function buildFxSummary(trades) {
   var byPair = {};
   trades.forEach(function (trade) {
@@ -1261,102 +1239,6 @@ function buildCombinedSummaryTotals(portfolioTotals, fxTotals) {
     combinedRealizedPl: portfolioRealizedPl + fxTotalPl,
     combinedTotalPl: portfolioTotalPl + fxTotalPl
   };
-}
-
-function mapPriceHistoryBySymbol(rows) {
-  var grouped = {};
-  rows.forEach(function (row) {
-    if (isLegacyFundLatestSnapshotRow(row)) {
-      return;
-    }
-    if (!grouped[row.symbol]) {
-      grouped[row.symbol] = [];
-    }
-    grouped[row.symbol].push(row);
-  });
-  return grouped;
-}
-
-function isLegacyFundLatestSnapshotRow(row) {
-  return row && row.assetType == 'FUND' && row.source == 'YAHOO_FUND_HISTORY' &&
-    !Object.prototype.hasOwnProperty.call(row, 'netAssetsBalance');
-}
-
-function findGoldHolding(db, callback) {
-  db.collection('goldHoldings').findOne({ _id: 'gold' }, function (err, doc) {
-    callback(err, doc || { _id: 'gold', grams: 0, buyAmount: 0 });
-  });
-}
-
-function getGoldHoldingStartDate(goldHolding) {
-  var dates = [];
-  (goldHolding.rawRows || []).forEach(function (row) {
-    var date = normalizeDate(row['約定日時'] || row['注文日時'] || row['受渡日']).slice(0, 10);
-    if (isValidDateText(date)) {
-      dates.push(date);
-    }
-  });
-
-  var importedDate = normalizeDate(goldHolding.importedAt).slice(0, 10);
-  if (isValidDateText(importedDate)) {
-    dates.push(importedDate);
-  }
-
-  dates.sort();
-  return dates[0] || '';
-}
-
-function makeGoldTransaction(goldHolding) {
-  if (!goldHolding || !isFinite(goldHolding.grams) || goldHolding.grams <= 0) {
-    return null;
-  }
-
-  var buyAmount = isFinite(goldHolding.buyAmount) ? goldHolding.buyAmount : 0;
-  var tradeDate = getGoldHoldingStartDate(goldHolding);
-  return {
-    source: 'MANUAL',
-    sourceFile: '',
-    sourceHash: 'manual-gold',
-    tradeDate: tradeDate,
-    tradeTime: '09:00:00',
-    tradeDateTime: tradeDate ? tradeDate + 'T09:00:00' : '',
-    settlementDate: '',
-    assetName: 'Gold',
-    assetType: 'GOLD',
-    code: '',
-    market: '',
-    symbol: 'GOLD_JPY',
-    productCategory: '',
-    orderType: '',
-    side: 'BUY',
-    action: 'Manual',
-    account: '',
-    taxCategory: '',
-    quantity: goldHolding.grams,
-    price: buyAmount / goldHolding.grams,
-    unitPrice: buyAmount / goldHolding.grams,
-    priceUnit: 'PER_GRAM',
-    currency: 'JPY',
-    settlementCurrency: 'JPY',
-    fee: 0,
-    tax: 0,
-    settlementAmount: buyAmount
-  };
-}
-
-function addGoldTransaction(transactions, goldHolding) {
-  var hasDetailedGold = transactions.some(function (tx) {
-    return tx.assetType == 'GOLD' && tx.source == 'SBI_GOLD';
-  });
-  if (hasDetailedGold) {
-    return transactions;
-  }
-
-  var goldTransaction = makeGoldTransaction(goldHolding);
-  if (goldTransaction) {
-    return transactions.concat([goldTransaction]);
-  }
-  return transactions;
 }
 
 function findLatestBuyDatesBySymbol(transactions) {
@@ -2120,13 +2002,6 @@ function nextWeekdayOnOrAfter(dateText) {
     date = addDays(date, 1);
   }
   return '';
-}
-
-function isValidDateText(value) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) {
-    return false;
-  }
-  return !isNaN(new Date(value + 'T00:00:00Z').getTime());
 }
 
 function maxDateText(a, b) {
@@ -3826,13 +3701,6 @@ const findTransactions = function (db, page, pageSize, symbol, callback) {
   }, filter);
 }
 
-const findAllTransactions = function (db, callback) {
-  const collection = db.collection('transactions');
-  collection.find().sort({ tradeDateTime: 1, symbol: 1 }).toArray(function (err, docs) {
-    callback(err, docs);
-  });
-}
-
 app.get('/', function (req, res) {
   res.redirect('/summary');
 });
@@ -4479,68 +4347,32 @@ app.get('/prices/status', function (req, res) {
 });
 
 app.get('/summary', function (req, res) {
-  withDb(function (err, db, close) {
+  withDb(async function (err, db, close) {
     if (err) {
       res.status(500).send(err.message);
       return;
     }
 
-    findAllTransactions(db, function (findErr, transactionDocs) {
-      if (findErr) {
-        close();
-        res.status(500).send(findErr.message);
-        return;
-      }
-
-      findGoldHolding(db, function (goldErr, goldHolding) {
-        if (goldErr) {
-          close();
-          res.status(500).send(goldErr.message);
-          return;
-        }
-
-        var docs = addGoldTransaction(transactionDocs, goldHolding);
-        var summaryRows = buildPortfolioSummary(docs);
-        loadSummaryAssets(db, summaryRows, function (assetErr, assetsBySymbol) {
-          if (assetErr) {
-            close();
-            res.status(500).send(assetErr.message);
-            return;
-          }
-
-          var symbols = summaryRows.map(function (row) { return row.symbol; });
-          db.collection('priceHistory').find({ symbol: { $in: symbols } }).toArray(function (historyErr, priceHistoryRows) {
-            if (historyErr) {
-              close();
-              res.status(500).send(historyErr.message);
-              return;
-            }
-
-            var report = buildPortfolioSummaryReport(docs, assetsBySymbol, mapPriceHistoryBySymbol(priceHistoryRows));
-            findAllFxTrades(db, function (fxErr, fxTrades) {
-              close();
-              if (fxErr) {
-                res.status(500).send(fxErr.message);
-                return;
-              }
-
-              var fxSummary = buildFxSummary(fxTrades);
-              res.render('summary.ejs', {
-                listitem: report.rows,
-                allocation: allocationByAssetClass(report.rows),
-                totals: report.totals,
-                fxSummary: fxSummary,
-                combinedTotals: buildCombinedSummaryTotals(report.totals, fxSummary.totals),
-                goldHolding: goldHolding,
-                reportDate: getReportDate(),
-                refreshStatus: getPriceRefreshStatus(),
-                message: req.query.message || ''
-              });
-            });
-          });
-        });
+    try {
+      const { report, goldHolding } = await readSummary(db);
+      const fxTrades = await promisify(findAllFxTrades)(db);
+      const fxSummary = buildFxSummary(fxTrades);
+      res.render('summary.ejs', {
+        listitem: report.rows,
+        allocation: allocationByAssetClass(report.rows),
+        totals: report.totals,
+        fxSummary: fxSummary,
+        combinedTotals: buildCombinedSummaryTotals(report.totals, fxSummary.totals),
+        goldHolding: goldHolding,
+        reportDate: getReportDate(),
+        refreshStatus: getPriceRefreshStatus(),
+        message: req.query.message || ''
       });
-    });
+    } catch (error) {
+      res.status(500).send(error.message);
+    } finally {
+      close();
+    }
   });
 });
 
