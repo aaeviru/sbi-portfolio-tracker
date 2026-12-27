@@ -1,131 +1,66 @@
-<html>
-
+<!doctype html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
-  <link rel="stylesheet" type="text/css" href="/menu.css">
-  <script nonce="<%= cspNonce %>" type="text/javascript">
-    function navbarHighLight() {
-      var now = document.getElementById("transactions");
-      if (now)
-        now.className += " active";
-    }
-    window.onload = navbarHighLight;
-  </script>
-  <style nonce="<%= cspNonce %>">
-    .content {
-      margin: 24px;
-      font-family: sans-serif;
-    }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 13px;
-    }
-
-    th,
-    td {
-      border: 1px solid #ddd;
-      padding: 6px;
-      text-align: left;
-      vertical-align: top;
-    }
-
-    th {
-      background: #eee;
-    }
-
-    .pager {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      margin: 12px 0;
-    }
-
-    .pager a,
-    .pager span {
-      display: inline-block;
-      padding: 6px 10px;
-      border: 1px solid #ccc;
-      text-decoration: none;
-      color: #333;
-    }
-
-    .pager .disabled {
-      color: #999;
-      background: #eee;
-    }
-
-    .pager .status {
-      border: none;
-      padding-left: 0;
-    }
-  </style>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Transactions · SBI Portfolio Tracker</title>
+  <link rel="stylesheet" href="/menu.css">
 </head>
-
 <body>
-  <%- include('partials/menu'); -%>
-  <div class="content">
-    <h1>Transactions</h1>
-    <div class="pager">
-      <span class="status">
-        Showing <%= pagination.start %>-<%= pagination.end %> of <%= pagination.total %>
-        (Page <%= pagination.page %> / <%= pagination.totalPages %>)
-      </span>
-      <% if (pagination.hasPrevious) { %>
-        <a href="/transactions?page=<%= pagination.previousPage %>">Previous</a>
-      <% } else { %>
-        <span class="disabled">Previous</span>
-      <% } %>
-      <% if (pagination.hasNext) { %>
-        <a href="/transactions?page=<%= pagination.nextPage %>">Next</a>
-      <% } else { %>
-        <span class="disabled">Next</span>
-      <% } %>
-    </div>
-    <table>
-      <thead>
-        <tr>
-          <th>Date</th>
-          <th>Type</th>
-          <th>Side</th>
-          <th>Symbol</th>
-          <th>Name</th>
-          <th>Quantity</th>
-          <th>Price</th>
-          <th>Amount</th>
-          <th>Account</th>
-        </tr>
-      </thead>
-      <tbody>
-        <% for(var i=0; i<listitem.length; i++) { %>
-          <tr>
-            <td><%= listitem[i].tradeDateTime %></td>
-            <td><%= listitem[i].assetType %></td>
-            <td><%= listitem[i].side %></td>
-            <td><%= listitem[i].symbol %></td>
-            <td><%= listitem[i].assetName %></td>
-            <td><%= listitem[i].quantity %></td>
-            <td><%= listitem[i].price %></td>
-            <td><%= listitem[i].settlementAmount %></td>
-            <td><%= listitem[i].account %></td>
-          </tr>
+  <%- include('partials/menu', { page: 'transactions' }) %>
+  <main>
+    <div class="page-header">
+      <h1>Transactions</h1>
+      <div class="actions">
+        <% if (symbol) { %>
+          <a class="button" href="/transactions">All transactions</a>
+          <a class="button" href="/trade-chart?symbol=<%= encodeURIComponent(symbol) %>">Trade Chart</a>
         <% } %>
-      </tbody>
-    </table>
-    <div class="pager">
-      <% if (pagination.hasPrevious) { %>
-        <a href="/transactions?page=<%= pagination.previousPage %>">Previous</a>
-      <% } else { %>
-        <span class="disabled">Previous</span>
-      <% } %>
-      <% if (pagination.hasNext) { %>
-        <a href="/transactions?page=<%= pagination.nextPage %>">Next</a>
-      <% } else { %>
-        <span class="disabled">Next</span>
-      <% } %>
+        <a class="button primary" href="/import">Import CSV</a>
+      </div>
     </div>
-  </div>
+    <% if (symbol) { %><h2 class="selection"><%= listitem[0]?.assetName || symbol %></h2><% } %>
+    <% function pager() { %>
+      <div class="pager">
+        <span class="status">Showing <%= pagination.start %>-<%= pagination.end %> of <%= pagination.total %> (Page <%= pagination.page %> / <%= pagination.totalPages %>)</span>
+        <% if (pagination.hasPrevious) { %><a class="button" href="<%= pageUrl(pagination.previousPage) %>">Previous</a><% } %>
+        <% if (pagination.hasNext) { %><a class="button" href="<%= pageUrl(pagination.nextPage) %>">Next</a><% } %>
+      </div>
+    <% } %>
+    <% pager(); %>
+    <% if (listitem.length) { %>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Transactions">
+        <table>
+          <thead><tr>
+            <th>Instrument</th><th class="number">Settlement</th><th>Trade date</th><th>Side</th>
+            <th class="number">Quantity</th><th class="number">Price</th><th>Account</th>
+          </tr></thead>
+          <tbody>
+            <% for (const row of listitem) { %>
+              <tr>
+                <td class="instrument">
+                  <a href="/transactions?symbol=<%= encodeURIComponent(row.symbol) %>"><%= row.assetName || row.symbol %></a>
+                  <small><%= row.symbol %> · <%= row.assetType %></small>
+                </td>
+                <td class="number"><strong><%= display.money(row.settlementAmount, row.settlementCurrency || '') %></strong></td>
+                <td><%= display.tradeDate(row) %>
+                  <% if (row.source !== 'SBI' && row.source !== 'SBI_DISTRIBUTION' && row.tradeDateTime?.match(/[T ]\d/)) { %><small><%= row.tradeDateTime.split(/[T ]/)[1] %></small><% } %>
+                </td>
+                <td><%= row.side || '—' %></td>
+                <td class="number"><%= display.number(row.quantity) %></td>
+                <td class="number"><%= display.money(row.price, row.currency || '', false, true) %>
+                  <% if (row.priceUnit === 'PER_10000_UNITS' && row.price != null) { %><small>per 10,000</small><% } %>
+                </td>
+                <td><%= row.account || '—' %></td>
+              </tr>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+      <% if (pagination.totalPages > 1) pager(); %>
+    <% } else { %>
+      <p class="empty panel">No transactions found. <a href="<%= symbol ? '/transactions' : '/import' %>"><%= symbol ? 'View all transactions' : 'Import SBI CSV' %></a></p>
+    <% } %>
+  </main>
 </body>
-
 </html>

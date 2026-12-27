@@ -1,117 +1,16 @@
-<html data-gains="<%= typeof redGains !== 'undefined' && redGains ? 'red' : 'green' %>">
+<!doctype html>
+<html lang="en" data-gains="<%= typeof redGains !== 'undefined' && redGains ? 'red' : 'green' %>">
 
 <head>
+  <title>History Detail · SBI Portfolio Tracker</title>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" type="text/css" href="/menu.css">
-  <script nonce="<%= cspNonce %>" type="text/javascript">
-    function navbarHighLight() {
-      var now = document.getElementById("history");
-      if (now) {
-        now.className += " active";
-      }
-    }
-
-    function formatNumber(value) {
-      return Number(value || 0).toLocaleString(undefined, {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2
-      });
-    }
-
-    window.onload = function () {
-      navbarHighLight();
-      var cells = document.querySelectorAll('[data-number]');
-      for (var i = 0; i < cells.length; i++) {
-        cells[i].textContent = formatNumber(cells[i].getAttribute('data-number'));
-      }
-    };
-  </script>
-  <style nonce="<%= cspNonce %>">
-    .content {
-      margin: 24px;
-      font-family: sans-serif;
-    }
-
-    .note {
-      margin: 12px 0;
-      padding: 8px 10px;
-      border: 1px solid #b7c7d0;
-      background: #eef7fb;
-    }
-
-    .back-link {
-      display: inline-block;
-      margin-bottom: 12px;
-      color: #17445c;
-      font-weight: bold;
-    }
-
-    .summary-grid {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin: 16px 0 24px;
-    }
-
-    .summary-item {
-      border: 1px solid #c7d9e3;
-      padding: 10px 12px;
-      background: #eef7fb;
-      min-width: 210px;
-    }
-
-    .summary-item strong {
-      display: block;
-      margin-bottom: 6px;
-    }
-
-    table {
-      min-width: 900px;
-      border-collapse: collapse;
-      font-size: 14px;
-      margin-bottom: 28px;
-    }
-
-    th,
-    td {
-      border: 1px solid #c7d9e3;
-      padding: 4px 6px;
-      white-space: nowrap;
-    }
-
-    th {
-      background: #2f6f91;
-      color: #fff;
-      text-align: left;
-    }
-
-    tbody tr:nth-child(odd) {
-      background: #b9d7e5;
-    }
-
-    tbody tr:nth-child(even) {
-      background: #dedede;
-    }
-
-    .number {
-      text-align: right;
-      font-variant-numeric: tabular-nums;
-    }
-
-
-
-    .table-scroll {
-      max-width: 100%;
-      overflow-x: auto;
-      border: 1px solid #c7d9e3;
-      margin-bottom: 24px;
-    }
-  </style>
 </head>
 
 <body>
-  <%- include('partials/menu'); -%>
-  <div class="content">
+  <%- include('partials/menu', { page: 'history' }); -%>
+  <main>
     <a class="back-link" href="/history">Back to History</a>
     <h1>History Detail: <%= detail.label %></h1>
     <div class="note">
@@ -126,34 +25,34 @@
     <div class="summary-grid">
       <div class="summary-item">
         <strong>Combined Total P/L Change</strong>
-        <span class="<%= changeClass(detail.changes.combinedTotalPl) %>" data-number="<%= detail.changes.combinedTotalPl %>"></span>
+        <span class="<%= changeClass(detail.changes.combinedTotalPl) %>"><%= display.money(detail.changes.combinedTotalPl, 'JPY', true) %></span>
       </div>
       <div class="summary-item">
         <strong>Portfolio Total P/L Change</strong>
-        <span class="<%= changeClass(detail.changes.portfolioTotalPl) %>" data-number="<%= detail.changes.portfolioTotalPl %>"></span>
+        <span class="<%= changeClass(detail.changes.portfolioTotalPl) %>"><%= display.money(detail.changes.portfolioTotalPl, 'JPY', true) %></span>
       </div>
       <div class="summary-item">
         <strong>Unrealized P/L Change</strong>
-        <span class="<%= changeClass(detail.changes.portfolioUnrealizedPl) %>" data-number="<%= detail.changes.portfolioUnrealizedPl %>"></span>
+        <span class="<%= changeClass(detail.changes.portfolioUnrealizedPl) %>"><%= display.money(detail.changes.portfolioUnrealizedPl, 'JPY', true) %></span>
       </div>
       <div class="summary-item">
         <strong>Realized P/L Change</strong>
-        <span class="<%= changeClass(detail.changes.portfolioRealizedPl) %>" data-number="<%= detail.changes.portfolioRealizedPl %>"></span>
+        <span class="<%= changeClass(detail.changes.portfolioRealizedPl) %>"><%= display.money(detail.changes.portfolioRealizedPl, 'JPY', true) %></span>
       </div>
       <div class="summary-item">
         <strong>FX Total P/L Change</strong>
-        <span class="<%= changeClass(detail.changes.fxTotalPl) %>" data-number="<%= detail.changes.fxTotalPl %>"></span>
+        <span class="<%= changeClass(detail.changes.fxTotalPl) %>"><%= display.money(detail.changes.fxTotalPl, 'JPY', true) %></span>
       </div>
     </div>
 
     <h2>Top Reasons</h2>
-    <div class="table-scroll">
+    <div class="table-scroll" tabindex="0">
       <table>
         <thead>
           <tr>
             <th>Reason</th>
             <th>Detail</th>
-            <th>Amount</th>
+            <th class="number">Amount</th>
           </tr>
         </thead>
         <tbody>
@@ -164,7 +63,7 @@
             <tr>
               <td><%= detail.mainReasons[i].label %></td>
               <td><%= detail.mainReasons[i].detail %></td>
-              <td class="number <%= changeClass(detail.mainReasons[i].amount) %>" data-number="<%= detail.mainReasons[i].amount %>"></td>
+              <td class="number <%= changeClass(detail.mainReasons[i].amount) %>"><%= display.money(detail.mainReasons[i].amount, 'JPY', true) %></td>
             </tr>
           <% } %>
         </tbody>
@@ -172,19 +71,19 @@
     </div>
 
     <h2>Asset Movers</h2>
-    <div class="table-scroll">
+    <div class="table-scroll" tabindex="0">
       <table>
         <thead>
           <tr>
             <th>Asset</th>
             <th>Name</th>
             <th>Asset Class</th>
-            <th>Net Qty</th>
-            <th>Market Value Change</th>
-            <th>Unrealized P/L Change</th>
-            <th>Realized P/L Change</th>
-            <th>Income Change</th>
-            <th>Total P/L Change</th>
+            <th class="number">Net Qty</th>
+            <th class="number">Market Value Change</th>
+            <th class="number">Unrealized P/L Change</th>
+            <th class="number">Realized P/L Change</th>
+            <th class="number">Income Change</th>
+            <th class="number">Total P/L Change</th>
           </tr>
         </thead>
         <tbody>
@@ -196,12 +95,12 @@
               <td><%= detail.movers[m].displaySymbol %></td>
               <td><%= detail.movers[m].name %></td>
               <td><%= detail.movers[m].assetClass %></td>
-              <td class="number" data-number="<%= detail.movers[m].netQty %>"></td>
-              <td class="number <%= changeClass(detail.movers[m].marketValueChange) %>" data-number="<%= detail.movers[m].marketValueChange %>"></td>
-              <td class="number <%= changeClass(detail.movers[m].unrealizedPlChange) %>" data-number="<%= detail.movers[m].unrealizedPlChange %>"></td>
-              <td class="number <%= changeClass(detail.movers[m].realizedPlChange) %>" data-number="<%= detail.movers[m].realizedPlChange %>"></td>
-              <td class="number <%= changeClass(detail.movers[m].incomeChange) %>" data-number="<%= detail.movers[m].incomeChange %>"></td>
-              <td class="number <%= changeClass(detail.movers[m].totalPlChange) %>" data-number="<%= detail.movers[m].totalPlChange %>"></td>
+              <td class="number"><%= display.number(detail.movers[m].netQty) %></td>
+              <td class="number <%= changeClass(detail.movers[m].marketValueChange) %>"><%= display.money(detail.movers[m].marketValueChange) %></td>
+              <td class="number <%= changeClass(detail.movers[m].unrealizedPlChange) %>"><%= display.money(detail.movers[m].unrealizedPlChange, 'JPY', true) %></td>
+              <td class="number <%= changeClass(detail.movers[m].realizedPlChange) %>"><%= display.money(detail.movers[m].realizedPlChange, 'JPY', true) %></td>
+              <td class="number <%= changeClass(detail.movers[m].incomeChange) %>"><%= display.money(detail.movers[m].incomeChange, 'JPY', true) %></td>
+              <td class="number <%= changeClass(detail.movers[m].totalPlChange) %>"><%= display.money(detail.movers[m].totalPlChange, 'JPY', true) %></td>
             </tr>
           <% } %>
         </tbody>
@@ -209,7 +108,7 @@
     </div>
 
     <h2>Transactions In Period</h2>
-    <div class="table-scroll">
+    <div class="table-scroll" tabindex="0">
       <table>
         <thead>
           <tr>
@@ -217,8 +116,8 @@
             <th>Side</th>
             <th>Asset</th>
             <th>Name</th>
-            <th>Quantity</th>
-            <th>Settlement Amount</th>
+            <th class="number">Quantity</th>
+            <th class="number">Settlement Amount</th>
             <th>Currency</th>
           </tr>
         </thead>
@@ -232,8 +131,8 @@
               <td><%= detail.periodTransactions[t].side %></td>
               <td><%= detail.periodTransactions[t].symbol %></td>
               <td><%= detail.periodTransactions[t].name %></td>
-              <td class="number" data-number="<%= detail.periodTransactions[t].quantity %>"></td>
-              <td class="number <%= detail.periodTransactions[t].settlementAmount < 0 ? 'negative' : '' %>" data-number="<%= detail.periodTransactions[t].settlementAmount %>"></td>
+              <td class="number"><%= display.number(detail.periodTransactions[t].quantity) %></td>
+              <td class="number <%= detail.periodTransactions[t].settlementAmount < 0 ? 'negative' : '' %>"><%= display.number(detail.periodTransactions[t].settlementAmount) %></td>
               <td><%= detail.periodTransactions[t].settlementCurrency %></td>
             </tr>
           <% } %>
@@ -242,17 +141,17 @@
     </div>
 
     <h2>FX Trades In Period</h2>
-    <div class="table-scroll">
+    <div class="table-scroll" tabindex="0">
       <table>
         <thead>
           <tr>
             <th>Date</th>
             <th>Pair</th>
             <th>Action</th>
-            <th>Quantity</th>
-            <th>Realized P/L</th>
-            <th>Swap</th>
-            <th>Total P/L</th>
+            <th class="number">Quantity</th>
+            <th class="number">Realized P/L</th>
+            <th class="number">Swap</th>
+            <th class="number">Total P/L</th>
           </tr>
         </thead>
         <tbody>
@@ -264,16 +163,16 @@
               <td><%= detail.periodFxTrades[f].tradeDate || detail.periodFxTrades[f].settlementDate || '' %></td>
               <td><%= detail.periodFxTrades[f].pair || '' %></td>
               <td><%= detail.periodFxTrades[f].action || '' %></td>
-              <td class="number" data-number="<%= detail.periodFxTrades[f].quantity || 0 %>"></td>
-              <td class="number <%= changeClass(detail.periodFxTrades[f].realizedPl) %>" data-number="<%= detail.periodFxTrades[f].realizedPl || 0 %>"></td>
-              <td class="number <%= changeClass(detail.periodFxTrades[f].realizedSwap) %>" data-number="<%= detail.periodFxTrades[f].realizedSwap || 0 %>"></td>
-              <td class="number <%= changeClass(detail.periodFxTrades[f].totalPl) %>" data-number="<%= detail.periodFxTrades[f].totalPl || 0 %>"></td>
+              <td class="number"><%= display.number(detail.periodFxTrades[f].quantity) %></td>
+              <td class="number <%= changeClass(detail.periodFxTrades[f].realizedPl) %>"><%= display.money(detail.periodFxTrades[f].realizedPl, 'JPY', true) %></td>
+              <td class="number <%= changeClass(detail.periodFxTrades[f].realizedSwap) %>"><%= display.money(detail.periodFxTrades[f].realizedSwap, 'JPY', true) %></td>
+              <td class="number <%= changeClass(detail.periodFxTrades[f].totalPl) %>"><%= display.money(detail.periodFxTrades[f].totalPl, 'JPY', true) %></td>
             </tr>
           <% } %>
         </tbody>
       </table>
     </div>
-  </div>
+  </main>
 </body>
 
 </html>

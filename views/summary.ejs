@@ -1,407 +1,307 @@
-<html data-gains="<%= typeof redGains !== 'undefined' && redGains ? 'red' : 'green' %>">
-
+<!doctype html>
+<html lang="en" data-gains="<%= redGains ? 'red' : 'green' %>">
 <head>
   <meta charset="utf-8">
-  <link rel="stylesheet" type="text/css" href="/menu.css">
-  <script nonce="<%= cspNonce %>" type="text/javascript">
-    function navbarHighLight() {
-      var now = document.getElementById("summary");
-      if (now)
-        now.className += " active";
-    }
-
-    function formatNumber(value) {
-      return Number(value || 0).toLocaleString(undefined, {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2
-      });
-    }
-
-    window.onload = function () {
-      navbarHighLight();
-      var cells = document.querySelectorAll('[data-number]');
-      for (var i = 0; i < cells.length; i++) {
-        cells[i].textContent = formatNumber(cells[i].getAttribute('data-number'));
-      }
-    };
-  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Portfolio Summary · SBI Portfolio Tracker</title>
+  <link rel="stylesheet" href="/menu.css">
   <style nonce="<%= cspNonce %>">
-    .content {
-      margin: 24px;
-      font-family: sans-serif;
+    .overview { padding: 22px; }
+    .metrics { display: grid; grid-template-columns: 1.2fr repeat(3,1fr); gap: 18px; }
+    .metrics > div { min-width: 0; color: var(--muted); font-size: 13px; }
+    .metrics > div + div { padding-left: 20px; border-left: 1px solid var(--rule); }
+    .metrics strong { display: block; margin-top: 6px; font-size: 22px; line-height: 1.25; letter-spacing: -.02em; overflow-wrap: anywhere; }
+    .metrics strong:not(.positive,.negative) { color: var(--ink); }
+    .metrics > div:first-child strong { font-size: 28px; }
+    .allocation { display: block; margin: 20px 0 10px; width: 100%; height: 8px; border-radius: 3px; }
+    .legend { display: flex; flex-wrap: wrap; gap: 5px 22px; font-size: 13px; }
+    .legend svg { margin-right: 5px; }
+    .holdings .instrument { padding-left: 12px; }
+    .instrument-line { display: flex; align-items: center; gap: 8px; }
+    .instrument-line div { min-width: 0; flex: 1; }
+    .instrument-line button, .chart-link { padding: 6px; flex: none; min-height: 32px; }
+    .instrument-line button { border-color: transparent; }
+    .instrument-line button[aria-expanded=true] svg { transform: rotate(90deg); }
+    .chart-link { display: flex; align-items: center; border-radius: 5px; }
+    .chart-link:hover { background: #dcedf5; }
+    .holdings .breakdown td:first-child { position: static; max-width: none; background: var(--wash); white-space: normal; }
+    .breakdown section { position: sticky; left: 0; width: min(100%, 85vw); }
+    .facts { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,170px),1fr)); gap: 14px; margin: 0; padding-block: 8px; }
+    .facts dt { font-size: 12px; color: var(--muted); }
+    .facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+    .mapping { margin-block: 14px; }
+    .footnote { margin: 10px 0 22px; }
+    .fx .facts { padding: 18px 20px; }
+    @media(max-width: 960px) {
+      .overview { padding: 16px; }
+      .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 15px 10px; }
+      .metrics > div + div { padding: 0; border: 0; }
+      .metrics strong, .metrics > div:first-child strong { font-size: 18px; }
+      .legend { gap: 6px 14px; }
     }
-
-    table {
-      min-width: 2050px;
-      border-collapse: collapse;
-      font-size: 14px;
-    }
-
-    th,
-    td {
-      border: 1px solid #c7d9e3;
-      padding: 4px 6px;
-      white-space: nowrap;
-    }
-
-    th {
-      background: #2f6f91;
-      color: #fff;
-      text-align: left;
-    }
-
-    tbody tr:nth-child(odd) {
-      background: #b9d7e5;
-    }
-
-    tbody tr:nth-child(even) {
-      background: #dedede;
-    }
-
-    .number {
-      text-align: right;
-      font-variant-numeric: tabular-nums;
-    }
-
-
-    .warning {
-      color: #9b5b00;
-      font-weight: bold;
-    }
-
-    .toolbar {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      margin: 12px 0;
-    }
-
-    .price-update-link {
-      display: inline-block;
-      padding: 7px 10px;
-      border: 1px solid #2f6f91;
-      color: #17445d;
-      background: #f6fbfd;
-      text-decoration: none;
-    }
-
-    .message {
-      padding: 8px 10px;
-      border: 1px solid #b7c7d0;
-      background: #eef7fb;
-    }
-
-    .totals {
-      display: flex;
-      gap: 12px;
-      margin: 12px 0;
-    }
-
-    .total-item {
-      padding: 8px 10px;
-      border: 1px solid #b7c7d0;
-      background: #f6fbfd;
-    }
-
-    .mapping {
-      display: flex;
-      gap: 4px;
-    }
-
-    .mapping input {
-      width: 260px;
-    }
-
-    .status {
-      max-width: 180px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .table-scroll {
-      max-width: 100%;
-      overflow-x: auto;
-      border: 1px solid #c7d9e3;
-    }
-
-    .sticky-col-1,
-    .sticky-col-2 {
-      position: sticky;
-      z-index: 2;
-    }
-
-    .sticky-col-1 {
-      left: 0;
-      width: 96px;
-      min-width: 96px;
-    }
-
-    .sticky-col-2 {
-      left: 96px;
-      width: 360px;
-      min-width: 360px;
-      max-width: 360px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    th.sticky-col-1,
-    th.sticky-col-2 {
-      z-index: 4;
-      background: #2f6f91;
-    }
-
-    tbody tr:nth-child(odd) .sticky-col-1,
-    tbody tr:nth-child(odd) .sticky-col-2 {
-      background: #b9d7e5;
-    }
-
-    tbody tr:nth-child(even) .sticky-col-1,
-    tbody tr:nth-child(even) .sticky-col-2 {
-      background: #dedede;
+    @media(max-width: 600px) {
+      .holdings .instrument { padding: 9px 5px; }
+      .instrument-line { flex-wrap: wrap; gap: 2px; }
+      .instrument-line div { flex-basis: 100%; order: -1; }
+      .instrument-line button, .chart-link { padding-inline: 10px; }
+      .holdings :is(th,td) { padding-inline: 7px; }
+      .holdings td { font-size: 13px; }
+      .panel-heading h2 { width: 100%; }
+      .panel-heading { gap: 6px; }
+      .panel-heading select { flex: 1; font-size: 13px; padding-inline: 6px; }
+      .facts { grid-template-columns: repeat(2,minmax(0,1fr)); }
     }
   </style>
 </head>
-
 <body>
-  <%- include('partials/menu'); -%>
-  <div class="content">
-    <h1>Portfolio Summary</h1>
-    <p>Report date (JST): <strong><%= reportDate %></strong></p>
-    <div class="toolbar">
-      <a class="price-update-link" href="/prices">Price Update</a>
-      <% if (message) { %>
-        <span class="message"><%= message %></span>
-      <% } %>
-      <% if (refreshStatus && refreshStatus.status == 'RUNNING') { %>
-        <span class="message">Refreshing prices: <%= refreshStatus.processedAssets %> / <%= refreshStatus.totalAssets %></span>
-      <% } else if (refreshStatus && refreshStatus.status == 'COMPLETED') { %>
-        <span class="message">Prices refreshed: <%= refreshStatus.finishedAt %></span>
-      <% } else if (refreshStatus && refreshStatus.status == 'ERROR') { %>
-        <span class="message">Price refresh needs attention</span>
-      <% } %>
-    </div>
-    <h2>Combined Summary</h2>
-    <div class="totals">
-      <div class="total-item">
-        Portfolio Market Value:
-        <strong class="<%= combinedTotals.portfolioMarketValue < 0 ? 'negative' : '' %>" data-number="<%= combinedTotals.portfolioMarketValue %>"></strong>
+  <%- include('partials/menu', { page: 'summary' }) %>
+  <%
+    const { money, percentage, number } = display;
+    const pl = value => money(value, 'JPY', true);
+    const running = refreshStatus.status === 'RUNNING';
+    const held = row => Math.abs(row.netQty) > 0.0000001;
+    const active = listitem.filter(held);
+    const priced = active.filter(row => row.marketValue != null);
+    const comparable = active.filter(row => row.dayPl != null);
+    const weights = allocation.filter(item => item.marketValuePercent > 0);
+    const palette = { '日本株': '#1d5e7f', '米国株': '#7489be', '投資信託': '#489f95', Gold: '#bf903d' };
+    const color = item => palette[item.assetClass] || '#899aa0';
+    function fact(label, value, cls = '') { %>
+      <div><dt><%= label %></dt><dd class="<%= cls %>"><%= value %></dd></div>
+    <% }
+    function profit(label, value) { fact(label, pl(value), changeClass(value)); }
+  %>
+  <main>
+    <div class="page-header">
+      <div>
+        <h1>Portfolio Summary</h1>
+        <small>Report date <%= reportDate %> JST · JPY</small>
       </div>
-      <div class="total-item">
-        Portfolio Total P/L:
-        <strong class="<%= changeClass(combinedTotals.portfolioTotalPl) %>" data-number="<%= combinedTotals.portfolioTotalPl %>"></strong>
-      </div>
-      <div class="total-item">
-        Portfolio Day P/L:
-        <strong class="<%= changeClass(combinedTotals.portfolioDayPl) %>" data-number="<%= combinedTotals.portfolioDayPl %>"></strong>
-      </div>
-      <div class="total-item">
-        FX Total P/L:
-        <strong class="<%= changeClass(combinedTotals.fxTotalPl) %>" data-number="<%= combinedTotals.fxTotalPl %>"></strong>
-      </div>
-      <div class="total-item">
-        Combined Realized P/L:
-        <strong class="<%= changeClass(combinedTotals.combinedRealizedPl) %>" data-number="<%= combinedTotals.combinedRealizedPl %>"></strong>
-      </div>
-      <div class="total-item">
-        Combined Total P/L:
-        <strong class="<%= changeClass(combinedTotals.combinedTotalPl) %>" data-number="<%= combinedTotals.combinedTotalPl %>"></strong>
+      <div class="actions">
+        <a class="button" href="/import">Import CSV</a>
+        <form action="/prices/refresh" method="post">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <input type="hidden" name="returnTo" value="summary">
+          <button class="primary" <%= running ? 'disabled' : '' %>>
+            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M17 3v5h-5M3 17v-5h5M17 8a7.25 7.25 0 0 0-13.5-1M3 12a7.25 7.25 0 0 0 13.5 1"/></svg>
+            <%= running ? 'Updating…' : 'Update prices' %>
+          </button>
+        </form>
       </div>
     </div>
-    <h2>Portfolio Summary</h2>
-    <div class="totals">
-      <div class="total-item">
-        Market Value:
-        <strong class="<%= totals.marketValue < 0 ? 'negative' : '' %>" data-number="<%= totals.marketValue %>"></strong>
-      </div>
-      <div class="total-item">
-        Unrealized P/L:
-        <strong class="<%= changeClass(totals.unrealizedPl) %>" data-number="<%= totals.unrealizedPl %>"></strong>
-      </div>
-      <div class="total-item">
-        Realized P/L:
-        <strong class="<%= changeClass(totals.realizedPl) %>" data-number="<%= totals.realizedPl %>"></strong>
-      </div>
-      <div class="total-item">
-        Total P/L:
-        <strong class="<%= changeClass(totals.totalPl) %>" data-number="<%= totals.totalPl %>"></strong>
-      </div>
-      <div class="total-item">
-        Day P/L:
-        <strong class="<%= changeClass(totals.dayPl) %>" data-number="<%= totals.dayPl %>"></strong>
-      </div>
-    </div>
-    <div class="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            <th class="sticky-col-1">Asset Class</th>
-            <th class="sticky-col-2">Name</th>
-            <th>Code</th>
-            <th>Symbol</th>
-            <th>Tx Count</th>
-            <th>Bought Qty</th>
-            <th>Buy Amount</th>
-            <th>Sold Qty</th>
-            <th>Sell Amount</th>
-            <th>Net Qty</th>
-            <th>Net Invested</th>
-            <th>Remaining Cost</th>
-            <th>Current Price</th>
-            <th>JPY Price</th>
-            <th>Market Value</th>
-            <th>Market Value %</th>
-            <th>Previous Price Date</th>
-            <th>Price Date / Status</th>
-            <th>FIFO Realized P/L</th>
-            <th>Income</th>
-            <th>Unrealized P/L</th>
-            <th>Unrealized P/L %</th>
-            <th>Day P/L</th>
-            <th>Day P/L %</th>
-            <th>Total P/L</th>
-            <th>Fund Mapping</th>
-          </tr>
-        </thead>
-        <tbody>
-          <% for(var i=0; i<listitem.length; i++) { %>
-            <tr title="<%= listitem[i].warning %>">
-              <td class="sticky-col-1">
-                <%= listitem[i].assetClass %>
-                <% if (listitem[i].hasWarning) { %>
-                  <span class="warning">!</span>
-                <% } %>
-              </td>
-              <td class="sticky-col-2" title="<%= listitem[i].name %>"><%= listitem[i].name %></td>
-              <td><%= listitem[i].code %></td>
-              <td><%= listitem[i].displaySymbol %></td>
-              <td class="number" data-number="<%= listitem[i].txCount %>"></td>
-              <td class="number" data-number="<%= listitem[i].boughtQty %>"></td>
-              <td class="number <%= listitem[i].buyAmount < 0 ? 'negative' : '' %>" data-number="<%= listitem[i].buyAmount %>"></td>
-              <td class="number" data-number="<%= listitem[i].soldQty %>"></td>
-              <td class="number <%= listitem[i].sellAmount < 0 ? 'negative' : '' %>" data-number="<%= listitem[i].sellAmount %>"></td>
-              <td class="number <%= listitem[i].netQty < 0 ? 'negative' : '' %>" data-number="<%= listitem[i].netQty %>"></td>
-              <td class="number <%= listitem[i].netInvested < 0 ? 'negative' : '' %>" data-number="<%= listitem[i].netInvested %>"></td>
-              <td class="number <%= listitem[i].remainingCost < 0 ? 'negative' : '' %>" data-number="<%= listitem[i].remainingCost %>"></td>
-              <% if (listitem[i].latestPrice != null) { %>
-                <td class="number" data-number="<%= listitem[i].latestPrice %>"></td>
-              <% } else { %>
-                <td class="number">-</td>
-              <% } %>
-              <% if (listitem[i].effectiveLatestPrice != null && listitem[i].assetType == 'US_STOCK') { %>
-                <td class="number" title="<%= listitem[i].latestFxRate ? 'USD/JPY ' + listitem[i].latestFxRate + ' / FX rate date ' + listitem[i].latestFxRateDate + (listitem[i].latestFxRateSourceTimezone ? ' / ' + listitem[i].latestFxRateSourceTimezone : '') : 'Estimated with imported FX rate ' + listitem[i].estimatedFxRate %>" data-number="<%= listitem[i].effectiveLatestPrice %>"></td>
-              <% } else if (listitem[i].effectiveLatestPrice != null) { %>
-                <td class="number" data-number="<%= listitem[i].effectiveLatestPrice %>"></td>
-              <% } else { %>
-                <td class="number">-</td>
-              <% } %>
-              <% if (listitem[i].marketValue != null) { %>
-                <td class="number <%= listitem[i].marketValue < 0 ? 'negative' : '' %>" data-number="<%= listitem[i].marketValue %>"></td>
-              <% } else { %>
-                <td class="number">-</td>
-              <% } %>
-              <% if (listitem[i].marketValuePercent != null) { %>
-                <td class="number" data-number="<%= listitem[i].marketValuePercent %>"></td>
-              <% } else { %>
-                <td class="number">-</td>
-              <% } %>
-              <td><%= listitem[i].previousPriceDate || '-' %></td>
-              <td class="status" title="<%= listitem[i].priceDateLabel %><%= listitem[i].latestPriceSourceTimezone ? ' / ' + listitem[i].latestPriceSourceTimezone : '' %><%= listitem[i].latestPriceDateBasis ? ' / ' + listitem[i].latestPriceDateBasis : '' %><%= listitem[i].priceFetchError ? ' / ' + listitem[i].priceFetchError : '' %>">
-                <%= listitem[i].latestPriceDate || listitem[i].priceFetchStatus || '-' %>
-                <% if (listitem[i].priceFetchError) { %>
-                  : <%= listitem[i].priceFetchError %>
-                <% } %>
-              </td>
-              <td class="number <%= changeClass(listitem[i].fifoRealizedPl) %>" data-number="<%= listitem[i].fifoRealizedPl %>"></td>
-              <td class="number <%= changeClass(listitem[i].incomeAmount) %>" title="Dividend: <%= listitem[i].dividendIncome || 0 %>, Distribution: <%= listitem[i].distributionIncome || 0 %>" data-number="<%= listitem[i].incomeAmount || 0 %>"></td>
-              <% if (listitem[i].unrealizedPl != null) { %>
-                <td class="number <%= changeClass(listitem[i].unrealizedPl) %>" data-number="<%= listitem[i].unrealizedPl %>"></td>
-              <% } else { %>
-                <td class="number">-</td>
-              <% } %>
-              <% if (listitem[i].unrealizedPlPercent != null) { %>
-                <td class="number <%= changeClass(listitem[i].unrealizedPlPercent) %>" data-number="<%= listitem[i].unrealizedPlPercent %>"></td>
-              <% } else { %>
-                <td class="number">-</td>
-              <% } %>
-              <% if (listitem[i].dayPl != null) { %>
-                <td class="number <%= changeClass(listitem[i].dayPl) %>" title="Previous market value: <%= listitem[i].previousMarketValue %>" data-number="<%= listitem[i].dayPl %>"></td>
-              <% } else { %>
-                <td class="number">-</td>
-              <% } %>
-              <% if (listitem[i].dayPlPercent != null) { %>
-                <td class="number <%= changeClass(listitem[i].dayPlPercent) %>" data-number="<%= listitem[i].dayPlPercent %>"></td>
-              <% } else { %>
-                <td class="number">-</td>
-              <% } %>
-              <% if (listitem[i].totalPl != null) { %>
-                <td class="number <%= changeClass(listitem[i].totalPl) %>" data-number="<%= listitem[i].totalPl %>"></td>
-              <% } else { %>
-                <td class="number">-</td>
-              <% } %>
-              <td>
-                <% if (listitem[i].assetSubType == 'MMF') { %>
-                  Imported MMF price
-                <% } else if (listitem[i].assetType == 'FUND') { %>
-                  <form class="mapping" action="/assets/mapping" method="post">
-                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                    <input type="hidden" name="symbol" value="<%= listitem[i].symbol %>">
-                    <input type="text" name="priceSourceUrl" value="<%= listitem[i].priceSourceUrl %>" placeholder="Yahoo fund URL or code">
-                    <button type="submit">Save</button>
-                  </form>
-                <% } else { %>
-                  -
-                <% } %>
-              </td>
-            </tr>
-          <% } %>
-        </tbody>
-      </table>
-    </div>
-    <h2>FX Summary</h2>
-    <div class="totals">
-      <div class="total-item">
-        FX Swap:
-        <strong class="<%= changeClass(fxSummary.totals.realizedSwap) %>" data-number="<%= fxSummary.totals.realizedSwap %>"></strong>
-      </div>
-      <div class="total-item">
-        FX Realized P/L:
-        <strong class="<%= changeClass(fxSummary.totals.realizedPl) %>" data-number="<%= fxSummary.totals.realizedPl %>"></strong>
-      </div>
-      <div class="total-item">
-        FX Total P/L:
-        <strong class="<%= changeClass(fxSummary.totals.totalPl) %>" data-number="<%= fxSummary.totals.totalPl %>"></strong>
-      </div>
-    </div>
-    <table>
-      <thead>
-        <tr>
-          <th>Currency Pair</th>
-          <th>Tx Count</th>
-          <th>Open Qty</th>
-          <th>Settlement Qty</th>
-          <th>Delivery Qty</th>
-          <th>Realized Swap</th>
-          <th>Realized P/L</th>
-          <th>Total P/L</th>
-        </tr>
-      </thead>
-      <tbody>
-        <% for(var j=0; j<fxSummary.rows.length; j++) { %>
-          <tr>
-            <td><%= fxSummary.rows[j].pair %></td>
-            <td class="number" data-number="<%= fxSummary.rows[j].txCount %>"></td>
-            <td class="number" data-number="<%= fxSummary.rows[j].openQty %>"></td>
-            <td class="number" data-number="<%= fxSummary.rows[j].settlementQty %>"></td>
-            <td class="number" data-number="<%= fxSummary.rows[j].deliveryQty %>"></td>
-            <td class="number <%= changeClass(fxSummary.rows[j].realizedSwap) %>" data-number="<%= fxSummary.rows[j].realizedSwap %>"></td>
-            <td class="number <%= changeClass(fxSummary.rows[j].realizedPl) %>" data-number="<%= fxSummary.rows[j].realizedPl %>"></td>
-            <td class="number <%= changeClass(fxSummary.rows[j].totalPl) %>" data-number="<%= fxSummary.rows[j].totalPl %>"></td>
-          </tr>
+    <% if (message) { %><p class="message"><%= message %></p><% } %>
+    <% if (running) { %>
+      <p class="message"><span id="progress" role="status">Updating prices…</span> <a href="/prices">View progress</a></p>
+    <% } else if (refreshStatus.status === 'ERROR' || refreshStatus.failed) { %>
+      <p class="message error">Some updates failed. <a href="/prices">Review price updates</a></p>
+    <% } else if (refreshStatus.finishedAt) { %>
+      <p class="muted">Last update finished <%= new Date(refreshStatus.finishedAt).toLocaleString('sv-SE', { timeZone:'Asia/Tokyo' }) %> JST · <a href="/prices">Details</a></p>
+    <% } %>
+    <section class="overview panel" aria-label="Portfolio totals">
+      <div class="metrics">
+        <% for (const [label, value, signed] of [
+          ['Market value', active.length && !priced.length ? null : totals.marketValue, false],
+          ['Day P/L', comparable.length ? totals.dayPl : null, true],
+          ['Unrealized P/L', active.length && !priced.length ? null : totals.unrealizedPl, true],
+          ['Realized P/L', totals.realizedPl, true]
+        ]) { %>
+          <div><%= label %><strong class="<%= signed ? changeClass(value) : '' %>" data-number="<%= value %>"><%= signed ? pl(value) : money(value) %></strong></div>
         <% } %>
-      </tbody>
-    </table>
-  </div>
+      </div>
+      <% if (weights.length && !allocation.some(item => item.marketValue < 0)) { let start = 0; %>
+        <svg class="allocation" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
+          <% for (const item of weights) { %>
+            <rect x="<%= start %>" width="<%= item.marketValuePercent %>" height="1" fill="<%= color(item) %>"/>
+          <% start += item.marketValuePercent; } %>
+        </svg>
+        <div class="legend">
+          <% for (const item of weights) { %>
+            <span><svg width="9" height="9" aria-hidden="true"><rect width="9" height="9" rx="2" fill="<%= color(item) %>"/></svg><%= item.assetClass %> <strong><%= percentage(item.marketValuePercent) %></strong></span>
+          <% } %>
+        </div>
+      <% } %>
+      <% if (priced.length < active.length || comparable.length < active.length) { %>
+        <div class="muted">Totals include available data only. Priced <%= priced.length %>/<%= active.length %> · Day P/L <%= comparable.length %>/<%= active.length %> · <a href="/prices">Price status</a></div>
+      <% } %>
+    </section>
+    <section class="panel holdings">
+      <div class="panel-heading">
+        <h2>Holdings</h2>
+        <% if (active.length < listitem.length) { %>
+          <select id="positions" aria-label="Positions">
+            <option value="held" <%= active.length ? 'selected' : '' %>>Current (<%= active.length %>)</option>
+            <option value="all" <%= active.length ? '' : 'selected' %>>All positions</option>
+            <option value="closed">Closed</option>
+          </select>
+        <% } %>
+        <select id="classes" aria-label="Asset class">
+          <option value="">All asset classes</option>
+          <% for (const item of allocation) { %><option><%= item.assetClass %></option><% } %>
+        </select>
+      </div>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Holdings">
+        <table>
+          <thead><tr>
+            <th>Instrument</th>
+            <% for (const title of ['Market value', 'Day P/L', 'Price', 'Weight', 'Quantity', 'Unrealized P/L', 'Total P/L']) { %>
+              <th class="number"><%= title %></th>
+            <% } %>
+          </tr></thead>
+          <tbody>
+            <% for (const [i, row] of listitem.entries()) {
+              const query = '?symbol=' + encodeURIComponent(row.symbol);
+              const name = row.name || row.symbol;
+            %>
+              <tr data-class="<%= row.assetClass %>" data-position="<%= held(row) ? 'held' : 'closed' %>" <%= active.length && !held(row) ? 'hidden' : '' %>>
+                <td class="instrument">
+                  <div class="instrument-line">
+                    <button type="button" aria-expanded="false" aria-controls="details-<%= i %>" aria-label="Details for <%= name %>" title="Position details">
+                      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 3 5 5-5 5"/></svg>
+                    </button>
+                    <div>
+                      <a href="/transactions<%= query %>"><%= name %></a>
+                      <small><%= row.assetType === 'FUND' ? row.assetClass : row.symbol + ' · ' + row.assetClass %></small>
+                      <% if (row.hasWarning) { %><small class="warning"><%= row.warning %></small><% } %>
+                    </div>
+                    <a class="chart-link" href="/trade-chart<%= query %>" aria-label="Chart for <%= name %>" title="Trade Chart">
+                      <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 2v15h16M5 12l4-5 4 3 5-7"/></svg>
+                    </a>
+                  </div>
+                </td>
+                <td class="number" data-number="<%= row.marketValue %>"><strong><%= money(row.marketValue) %></strong></td>
+                <td class="number" title="Previous market value <%= money(row.previousMarketValue) %>">
+                  <span class="<%= changeClass(row.dayPl) %>"><%= pl(row.dayPl) %></span>
+                  <small><%= percentage(row.dayPlPercent) %></small>
+                </td>
+                <td class="number">
+                  <%= money(row.latestPrice, row.latestPriceCurrency, false, true) %>
+                  <small><%= row.assetType === 'FUND' && row.latestPrice != null ? 'Per unit · ' : '' %><%= row.latestPriceDate || row.priceFetchStatus || '—' %></small>
+                  <% if (row.priceFetchError) { %><a href="/prices" class="warning" title="<%= row.priceFetchError %>">Update failed</a><% } %>
+                </td>
+                <td class="number"><%= percentage(row.marketValuePercent) %></td>
+                <td class="number"><%= number(row.netQty) %><%= row.assetType === 'GOLD' ? ' g' : '' %></td>
+                <td class="number"><span class="<%= changeClass(row.unrealizedPl) %>"><%= pl(row.unrealizedPl) %></span><small><%= percentage(row.unrealizedPlPercent) %></small></td>
+                <td class="number <%= changeClass(row.totalPl) %>"><%= pl(row.totalPl) %></td>
+              </tr>
+              <tr class="breakdown" id="details-<%= i %>" hidden><td colspan="8">
+                <section aria-label="Details for <%= name %>">
+                  <dl class="facts">
+                    <% fact('Code', row.code || '—');
+                       fact('Symbol', row.displaySymbol);
+                       fact('Transactions', row.txCount);
+                       fact('Bought quantity', number(row.boughtQty));
+                       fact('Buy amount', money(row.buyAmount));
+                       fact('Sold quantity', number(row.soldQty));
+                       fact('Sell amount', money(row.sellAmount));
+                       fact('Net invested', money(row.netInvested));
+                       fact('Remaining cost', money(row.remainingCost));
+                       fact('JPY price', money(row.effectiveLatestPrice, 'JPY', false, true));
+                       fact('Previous price date', row.previousPriceDate || '—');
+                       fact('Previous market value', money(row.previousMarketValue));
+                       profit('FIFO realized P/L', row.fifoRealizedPl);
+                       profit('Income', row.incomeAmount);
+                       profit('Dividends', row.dividendIncome);
+                       profit('Distributions', row.distributionIncome); %>
+                  </dl>
+                  <p class="muted"><%= [row.priceDateLabel, row.latestPriceSourceTimezone, row.latestPriceDateBasis, row.priceFetchStatus, row.priceFetchError].filter(Boolean).join(' · ') %></p>
+                  <% if (row.assetType === 'US_STOCK') { %>
+                    <p>USD/JPY <%= row.latestFxRate ? number(row.latestFxRate) + ' · ' + (row.latestFxRateDate || '—') + ' ' + (row.latestFxRateSourceTimezone || '') : number(row.estimatedFxRate) + ' (estimated)' %></p>
+                  <% } %>
+                  <% if (row.assetSubType === 'MMF') { %>Imported MMF price
+                  <% } else if (row.assetType === 'FUND') { %>
+                    <form class="mapping actions" action="/assets/mapping" method="post">
+                      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                      <input type="hidden" name="symbol" value="<%= row.symbol %>">
+                      <label>Fund mapping <input type="text" name="priceSourceUrl" value="<%= row.priceSourceUrl %>" placeholder="Yahoo fund URL or code"></label>
+                      <button type="submit">Save</button>
+                    </form>
+                  <% } %>
+                  <div class="actions"><a href="/transactions<%= query %>">Transactions</a><a href="/trade-chart<%= query %>">Trade Chart</a></div>
+                </section>
+              </td></tr>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+      <p class="empty" id="empty" <%= listitem.length ? 'hidden' : '' %>>
+        <% if (listitem.length) { %>No positions match these filters.<% } else { %><a href="/import">Import SBI CSV</a> to see your holdings.<% } %>
+      </p>
+    </section>
+    <p class="muted footnote">Select a name for transactions or the chart icon for price history. Weights use the full priced portfolio.</p>
+    <details class="panel fx">
+      <summary class="panel-heading">Combined Summary · Portfolio and FX</summary>
+      <dl class="facts">
+        <% profit('Portfolio total P/L', totals.totalPl);
+           profit('FX swap', fxSummary.totals.realizedSwap);
+           profit('FX realized P/L', fxSummary.totals.realizedPl);
+           profit('FX total P/L', fxSummary.totals.totalPl);
+           profit('Combined realized P/L', combinedTotals.combinedRealizedPl);
+           profit('Combined total P/L', combinedTotals.combinedTotalPl); %>
+      </dl>
+      <% if (fxSummary.rows.length) { %>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="FX Summary">
+          <table>
+            <thead><tr><th>Currency pair</th>
+              <% for (const label of ['Tx count','Open qty','Settlement qty','Delivery qty','Realized swap','Realized P/L','Total P/L']) { %><th class="number"><%= label %></th><% } %>
+            </tr></thead>
+            <tbody>
+              <% for (const row of fxSummary.rows) { %>
+                <tr><td><%= row.pair %></td>
+                  <% for (const value of [row.txCount,row.openQty,row.settlementQty,row.deliveryQty]) { %><td class="number"><%= number(value) %></td><% } %>
+                  <% for (const value of [row.realizedSwap,row.realizedPl,row.totalPl]) { %><td class="number <%= changeClass(value) %>"><%= pl(value) %></td><% } %>
+                </tr>
+              <% } %>
+            </tbody>
+          </table>
+        </div>
+      <% } %>
+    </details>
+  </main>
+  <script nonce="<%= cspNonce %>">
+    const positions = document.querySelector('#positions');
+    const classes = document.querySelector('#classes');
+    const rows = document.querySelectorAll('[data-position]');
+    function filterRows() {
+      let count = 0;
+      for (const row of rows) {
+        row.hidden = (classes.value && classes.value !== row.dataset.class) ||
+          (positions && positions.value !== 'all' && positions.value !== row.dataset.position);
+        row.nextElementSibling.hidden = row.hidden || row.querySelector('button').getAttribute('aria-expanded') !== 'true';
+        if (!row.hidden) count++;
+      }
+      document.querySelector('#empty').hidden = count > 0;
+    }
+    positions?.addEventListener('change', filterRows);
+    classes.addEventListener('change', filterRows);
+    window.addEventListener('pageshow', filterRows);
+    for (const row of rows) {
+      const toggle = row.querySelector('button');
+      toggle.addEventListener('click', () => {
+        const detail = row.nextElementSibling;
+        detail.hidden = !detail.hidden;
+        toggle.setAttribute('aria-expanded', String(!detail.hidden));
+      });
+    }
+    const progress = document.querySelector('#progress');
+    async function updateProgress() {
+      try {
+        const response = await fetch('/prices/status', { headers: { Accept: 'application/json' } });
+        if (!response.ok || response.redirected) throw new Error();
+        const job = await response.json();
+        if (job.status !== 'RUNNING') {
+          if (document.querySelector('.mapping input[type=text]:focus') ||
+              [...document.querySelectorAll('.mapping input[type=text]')].some(el => el.value !== el.defaultValue)) {
+            progress.textContent = 'Update finished. Reload after saving your mapping.';
+          } else location.reload();
+          return;
+        }
+        progress.textContent = 'Updating prices · ' + job.processedAssets + ' / ' + job.totalAssets + ' · ' + job.currentSymbol;
+        setTimeout(updateProgress, 1800);
+      } catch {
+        progress.textContent = 'Unable to check progress. Reload to retry.';
+      }
+    }
+    if (progress) updateProgress();
+  </script>
 </body>
-
 </html>

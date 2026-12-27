@@ -1,6 +1,6 @@
 <section class="receipts" aria-labelledby="last-import">
-  <div class="receipt-heading"><h2 id="last-import">Latest successful imports</h2><a href="/import">Refresh status</a></div>
-  <div class="scroll">
+  <div class="panel-heading"><h2 id="last-import">Latest successful imports</h2><a href="/import">Refresh status</a></div>
+  <div class="scroll" tabindex="0">
     <table>
       <thead><tr><th>Source</th><th>Imported (JST)</th><th>Latest in CSV</th><th>Added</th><th>Updated</th><th>Unchanged</th></tr></thead>
       <tbody>
@@ -25,7 +25,7 @@
     <div id="added">
       <% if (entry) { %>
         <h3><%= importSources[entry.kind] %> · <%= entry.inserted %> new</h3>
-        <div class="scroll"><table>
+        <div class="scroll" tabindex="0"><table>
           <thead><tr><th>Date</th><th>Instrument</th><th>Action</th><th>Quantity</th><th><%= entry.kind === 'fx' ? 'Total P/L' : 'Settlement' %></th></tr></thead>
           <tbody>
           <% for (const row of entry.details) { %>

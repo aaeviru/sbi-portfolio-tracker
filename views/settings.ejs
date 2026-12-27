@@ -6,13 +6,10 @@
   <title>Settings · SBI Portfolio Tracker</title>
   <link rel="stylesheet" href="/menu.css">
   <style nonce="<%= cspNonce %>">
-    #settings a { background: #2f6f91 }
-    main { max-width: 900px; margin: 32px auto; padding: 0 14px; font: 15px/1.55 system-ui,sans-serif; color: #182b36 }
-    h1 { margin: 0; font-size: 28px }
-    h2 { margin: 26px 0 8px; font-size: 18px }
+    main { max-width: 960px; }
     p, small { color: #49616e; margin: 4px 0 12px; display: block; overflow-wrap: anywhere }
     small { margin: 4px 0 0; font-size: 13px }
-    section { border: 1px solid #ccd9df; border-radius: 10px; overflow: hidden }
+    section { background:white; border: 1px solid #ccd9df; border-radius: 10px; overflow: hidden }
     section form { padding: 18px; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 12px 22px }
     section form + form { border-top: 1px solid #dce5ea }
     form:target { background: #f2f9fc }
@@ -21,23 +18,18 @@
     .success, .error { padding: 10px 14px; border-radius: 6px }
     .error { color:#8b2524; background:#fff1e8 }
     .actions, .choices { display:flex; flex-wrap:wrap; gap:8px }
-    input:not([type=radio]), select, main button, .choices label { border:1px solid #afc2cd; padding:9px 12px; border-radius:6px; font:inherit; box-sizing:border-box; background:white; color:inherit }
     input:not([type=radio]), select { width:100%; min-width:0 }
-    main button, .choices label { cursor:pointer; font-weight:600; font-size:14px }
-    .choices label { flex:auto; white-space:nowrap }
+    .choices label { border:1px solid #afc2cd; padding:9px; border-radius:6px; cursor:pointer; font-weight:600; flex:auto; white-space:nowrap }
     .choices label:has(:checked) { background:#f4faff; outline:2px solid #2f6f91; outline-offset:-2px }
-    main button[value=save] { background:#215e7e; color:white; border-color:#215e7e }
-    main button:hover { filter:brightness(.94) }
     .actions, .extra { margin-top:10px }
     .extra { display:block; font-size:13px }
-    a { color:#1c5a7a }
     .red { color:#99252a }
     .green { color:#075b32 }
     @media(max-width:680px) { section form { grid-template-columns:minmax(0, 1fr); padding:14px } }
   </style>
 </head>
 <body>
-  <%- include('partials/menu') %>
+  <%- include('partials/menu', { page: 'settings' }) %>
   <main>
     <h1>Settings</h1>
     <p>Save each setting separately. Web values override the environment for this Tracker. Reset to use the environment or built-in default.</p>
@@ -55,7 +47,7 @@
       <h2><%= group %></h2>
       <% if (group === 'Market calendars') { %>
         <p><a href="/calendar">Calendar status and differences</a> · Applies to Japanese and US stocks only.</p>
-      <% } else if (group === 'API keys') { %> %>
+      <% } else if (group === 'API keys') { %>
         <p>Enter a replacement to change a key. Saved keys are encrypted and never displayed.</p>
       <% } else if (group === 'Security') { %>
         <p>Verify the connection on the <a href="/network">Network page</a> before and after changes. Password changes sign out every session.</p>
@@ -93,7 +85,7 @@
                 <% } %>
               </select>
               <small>Local makes no calendar requests. Compare checks exchange websites weekly while keeping local calculations. Official uses verified dates with local fallback.</small>
-            <% } else if (f.type === 'tool') { %> %>
+            <% } else if (f.type === 'tool') { %>
               <select name="value" aria-label="<%= f.label %>">
                 <% for (const tool of new Set([f.value,'web_search','web_search_preview'])) { %>
                   <option <%= tool === f.value ? 'selected' : '' %>><%= tool %></option>

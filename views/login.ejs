@@ -1,60 +1,25 @@
-<html>
+<!doctype html>
+<html lang="en">
 
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SBI Portfolio Tracker Login</title>
+  <link rel="stylesheet" href="/menu.css">
   <style nonce="<%= cspNonce %>">
-    body {
-      margin: 0;
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-family: sans-serif;
-      background: #e5e7eb;
-    }
-
-    .login {
-      width: 320px;
-      padding: 20px;
-      border: 1px solid #b7c7d0;
-      background: #f6fbfd;
-    }
-
-    h1 {
-      margin: 0 0 16px;
-      font-size: 24px;
-    }
-
-    label {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      font-size: 14px;
-    }
-
-    input {
-      padding: 8px;
-      font-size: 16px;
-    }
-
-    button {
-      width: 100%;
-      margin-top: 14px;
-      padding: 8px;
-      font-size: 16px;
-    }
-
-    .error {
-      margin: 0 0 12px;
-      color: #c00;
-    }
+    body { min-height: 100dvh; display: grid; place-items: center; padding: 16px; }
+    .login { width: min(100%, 380px); padding: 28px; }
+    h1 { font-size: 22px; margin-block: 24px 12px; }
+    label { display: grid; gap: 6px; }
+    input, button { font-size: 16px; width: 100%; }
+    button { margin-top: 16px; }
   </style>
 </head>
 
 <body>
-  <form class="login" action="/login" method="post">
+  <form class="login panel" action="/login" method="post">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="brand"><%- include('partials/brand') %></div>
     <h1>Login</h1>
     <% if (error) { %>
       <p class="error"><%= error %></p>
@@ -64,7 +29,7 @@
       Password
       <input type="password" name="password" autocomplete="current-password" required autofocus>
     </label>
-    <button type="submit">Login</button>
+    <button class="primary" type="submit">Login</button>
   </form>
 </body>
 
