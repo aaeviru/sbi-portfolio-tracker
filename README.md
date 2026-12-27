@@ -51,6 +51,14 @@ Use the [local MCP client and read-only API](mcp/README.md) to ask about holding
 
 SBI sets the date ranges. Dividends default to the current month. If a batch stalls, check the affected SBI tab for a blocked popup. Allow popups only for that SBI host and retry the failed source.
 
+## Version 0.5.0
+
+- Update prices and import CSVs from **Summary**. Open a holding’s chart or transactions directly, and see how many positions have enough data for valuation and daily P/L.
+- Tracker now uses market sessions to determine the latest completed trading day. The default **Compare** mode checks JPX, NYSE and Nasdaq calendars weekly while keeping local rules in effect. Choose **Local** to skip these requests or **Official** to use verified exchange dates where covered.
+- Query holdings, transactions and daily prices through the read-only API. To use the optional [MCP adapter](mcp/README.md), install it on your client machine and create a token under **Settings → Portfolio queries**. Summary and the API now share the same holding preparation logic.
+
+Before upgrading from 0.4.0, back up SQLite and keep the existing `/app/data` mount, `SBI_AUTH_PASSWORD` and `SBI_JWT_SECRET`. Tracker adds a calendar cache table automatically. Existing trades and settings carry over without another CSV import. No new environment variable is required.
+
 ## Version 0.4.0
 
 - Review each source’s latest CSV import, open the newly added rows, and distinguish changes from unchanged repeats. Transactions now sort mixed date formats correctly across pages.
